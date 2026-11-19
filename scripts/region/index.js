@@ -1,0 +1,19 @@
+import * as coreHandoff from './barrier/core-handoff.js';
+import * as roofPlan from './barrier/roof-plan.js';
+import * as sheet from './barrier/sheet.js';
+import * as barrierType from './barrier/type.js';
+import * as cone from './cone.js';
+import * as flatten from './flatten.js';
+import * as gridPointTool from './grid-point-tool.js';
+import * as tile from './tile.js';
+
+export function install() {
+	coreHandoff.install();
+	cone.install();
+	roofPlan.install();
+	barrierType.install();
+	sheet.install();
+	gridPointTool.install();
+	flatten.install();
+	tile.install();
+}

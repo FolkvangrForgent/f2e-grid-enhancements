@@ -1,8 +1,12 @@
 {
 	"devDependencies": {
+		"@biomejs/biome": "2.6.8",
 		"@foundryvtt/foundryvtt-cli": "^3.0.5"
 	},
 	"scripts": {
-		"build:packs": "node node_scripts/build-packs.mjs"
+		"build": "node node_scripts/build.mjs",
+		"clean": "node node_scripts/clean.mjs",
+		"lint": "biome check --write",
+		"link": "node node_scripts/link.mjs"
 	}
 }

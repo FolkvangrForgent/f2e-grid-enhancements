@@ -1,108 +1,152 @@
 {
 	"f2e-grid-enhancements": {
-		"name": "PF2e & SF2e - Grid Enhancements",
-		"f2e": {
-			"region": {
-				"hex": "Draw Hex",
-				"square": "Draw Square",
-				"point": "Draw Point"
-			}
-		},
+		"name": "Grid Enhancements",
 		"general": {
-			"wall-elevation": "Wall Elevation"
+			"wall": {
+				"elevation": "Wall Elevation"
+			},
+			"token": {
+				"alternate": "Switch to {shape}"
+			},
+			"scene": {
+				"auto-change-level": "Auto Change Level",
+				"auto-change-level-hint": "Move a token to the level its elevation is in when it stops moving. Levels cannot have gaps or overlaps.",
+				"absolute-elevation": "Absolute Elevation",
+				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level."
+			},
+			"region": {
+				"flatten": "Flatten Shapes",
+				"tiles": {
+					"create": "Create Shapes from Controlled Tiles",
+					"control": "Control the Tiles whose area you want as Shapes.",
+					"none": "You are not controlling any Tiles!",
+					"empty": "The controlled Tiles have no opaque area at this threshold.",
+					"options": {
+						"create": "Create Shapes",
+						"resolution": "Resolution",
+						"resolution-low": "Low",
+						"resolution-medium": "Medium",
+						"resolution-high": "High",
+						"resolution-full": "Full",
+						"smoothing": "Smoothing",
+						"smoothing-hint": "How much the outline is smoothed. 0 is unsmoothed.",
+						"threshold-hint": "How opaque a pixel must be to count. 0 is the tile rectangle."
+					}
+				}
+			},
+			"behavior": {
+				"barrier": {
+					"label": "Define Barrier",
+					"hint": "Barriers at the Region's bottom, top or sides with options for restriction types and directions.",
+					"directions": {
+						"both": "Both ways",
+						"in": "Only going into the Region",
+						"out": "Only going out of the Region"
+					},
+					"fields": {
+						"sides": "Sides",
+						"roof": {
+							"shape": "Roof",
+							"ridge": "Ridge Position",
+							"ridge-hint": "Where the ridge sits across the region, in percent from the left (facing the direction): 50 is a gable, 0 or 100 a shed, between a saltbox.",
+							"ridgeCount": "Ridge Count",
+							"ridgeCount-hint": "How many ridges run across the region: a sawtooth or a row of gables.",
+							"lowerGable": "Lower Gable",
+							"lowerGable-hint": "How much of each ridge end, from the eaves up, is a vertical gable: 0 is a hip, 100 a gable, between a half-hip.",
+							"upperGable": "Upper Gable",
+							"upperGable-hint": "How much of each ridge end, from the ridge down, is a gable set back on the hip (a Dutch gable).",
+							"pitch": "Pitch",
+							"pitch-hint": "How steeply the roof rises from the region's bottom (flatter if the region's top is lower than the ridge).",
+							"show": "Reveal Top",
+							"show-hint": "Off: the top still hides what is beneath it, but is never lit or explored."
+						}
+					},
+					"roofs": {
+						"manual": "Manual",
+						"auto": "Auto"
+					},
+					"roofRange": "Eaves {eaves} · Ridge {ridge}",
+					"roofTaken": "Roof set by “{behavior}”, earlier on this region; this one's roof is left out."
+				}
+			}
 		},
 		"setting": {
 			"general": {
-				"elevation-visualization": {
-					"name": "Elevation Visualization",
-					"hint": "Basic visualization that removes walls that aren't present at the source elevation and adds walls from connected levels."
+				"title": "General",
+				"visualization": {
+					"title": "Visualization",
+					"realistic-perception": {
+						"name": "3D Perception",
+						"hint": "Use barriers to draw light, darkness, vision, and sound areas in 3D. Including accurate shadows."
+					},
+					"reveal-under-surfaces": {
+						"name": "Reveal Under Surfaces",
+						"hint": "Hide higher levels' art and Surface-occlusion tiles wherever a token can see into an occluding Define Surface region above it, such as a room through its door, not only while the token stands under it."
+					}
 				},
-				"default-grid-type": {
-					"name": "Default Grid Type",
-					"hint": "The default grid type to use when making a new scene."
+				"scene": {
+					"title": "Default New Scene",
+					"grid-type": {
+						"name": "Grid Type",
+						"choices": {
+							"gridless": "Gridless",
+							"square": "Square",
+							"hex-odd-r": "Hexagonal Rows - Odd",
+							"hex-even-r": "Hexagonal Rows - Even",
+							"hex-odd-q": "Hexagonal Columns - Odd",
+							"hex-even-q": "Hexagonal Columns - Even"
+						}
+					},
+					"level-name": {
+						"name": "Level Name"
+					},
+					"level-top-elevation": {
+						"name": "Level Top Elevation"
+					},
+					"level-bottom-elevation": {
+						"name": "Level Bottom Elevation"
+					}
 				},
-				"default-level-name": {
-					"name": "Default Level Name",
-					"hint": "The default level name to use when making a new scene. Unset uses FoundryVTT value."
-				},
-				"default-level-top-elevation": {
-					"name": "Default Level Top Elevation",
-					"hint": "The default level top elevation to use when making a new scene.  Unset is +Infinity."
-				},
-				"default-level-bottom-elevation": {
-					"name": "Default Level Bottom Elevation",
-					"hint": "The default level bottom elevation to use when making a new scene. Unset is -Infinity."
-				}
-			},
-			"f2e": {
 				"hex": {
+					"title": "Hex Maps",
 					"cone-template-angle": {
-						"name": "Hex Cone Template Angle",
-						"hint": "The default internal angle to use for the cone template on hex grids."
+						"name": "Cone Template Angle"
 					},
 					"cone-snapping-angle": {
-						"name": "Hex Cone Snapping Angle",
-						"hint": "The default snapping angle to use for the cone template on hex grids. 0 disables snapping."
+						"name": "Cone Template Snapping Angle"
 					}
 				},
 				"square": {
+					"title": "Square Maps",
 					"cone-template-angle": {
-						"name": "Square Cone Template Angle",
-						"hint": "The default internal angle to use for the cone template on square grids."
+						"name": "Cone Template Angle"
 					},
 					"cone-snapping-angle": {
-						"name": "Square Cone Snapping Angle",
-						"hint": "The default snapping angle to use for the cone template on square grids. 0 disables snapping."
-					},
-					"line-region-padding": {
-						"name": "Line Region Padding",
-						"hint": "Add extra straight sections to lines to pad to the full distance on square grids."
-					},
-					"line-region-rectilinear-corners": {
-						"name": "Line Region Rectilinear Corners",
-						"hint": "Add corners to line regions using the Covered Grid Spaces settings when Rectilinear is used on square grids."
+						"name": "Cone Template Snapping Angle"
 					}
 				},
 				"gridless": {
+					"title": "Gridless Maps",
 					"cone-template-angle": {
-						"name": "Gridless Cone Template Angle",
-						"hint": "The default internal angle to use for the cone template on gridless grids."
+						"name": "Cone Template Angle"
 					},
 					"cone-snapping-angle": {
-						"name": "Gridless Cone Snapping Angle",
-						"hint": "The default snapping angle to use for the cone template on gridless grids. 0 disables snapping."
+						"name": "Cone Template Snapping Angle"
 					}
-				},
-				"aura": {
-					"collisions-highlight": {
-						"name": "Aura Collision Highlighting",
-						"hint": "Show wall collisions on the current token level for aura highlights."
+				}
+			},
+			"system": {
+				"f2e": {
+					"title": "Pathfinder 2e & Starfinder 2e",
+					"aura": {
+						"defeated-disable": {
+							"name": "Disable Auras on Defeated Creatures",
+							"hint": "Auras do not emit or appear on defeated or dead creatures."
+						}
 					},
-					"defeated-disable": {
-						"name": "Disable Auras on Defeated Creatures",
-						"hint": "Auras do not emit or appear on defeated or dead creatures."
-					}
-				},
-				"reach-exception": {
-					"name": "Default Reach Exception",
-					"hint": "Use the 10 foot reach exception as called out in the rules on square and hex grids."
-				},
-				"flanking": {
-					"angle": {
-						"name": "[Experimental] Custom Flanking Angle",
-						"hint": "Angle to use to consider an opposing token to be flanking."
-					},
-					"gridless-override": {
-						"name": "[Experimental] Gridless Custom Flanking Logic",
-						"hint": "Use the custom flanking logic on gridless maps. This logic checks the surface intersections points on an ellipsoid representation of the target."
-					},
-					"hex-override": {
-						"name": "[Experimental] Hex Custom Flanking Logic",
-						"hint": "Use the custom flanking logic on hex maps. This logic checks the surface intersections points on an ellipsoid representation of the target."
-					},
-					"square-override": {
-						"name": "[Experimental] Square Custom Flanking Logic",
-						"hint": "Use the custom flanking logic on square maps. This logic checks the surface intersections points on an ellipsoid representation of the target."
+					"reach-exception": {
+						"name": "Default Reach Exception",
+						"hint": "Use the 10 foot reach exception as called out in the rules on square and hex maps."
 					}
 				}
 			}
