@@ -1,6 +1,6 @@
-import * as patch from '../../foundry/patch.js';
-import * as setting from '../../foundry/setting.js';
-import * as cone from '../../region/cone.js';
+import * as patches from '../../foundry/patch.js';
+import * as settings from '../../foundry/setting.js';
+import * as cones from '../../region/cone.js';
 import * as auras from './auras.js';
 import * as regions from './regions.js';
 import * as tokens from './tokens.js';
@@ -16,25 +16,25 @@ export function install() {
 	tokens.install();
 	auras.install();
 	// [ hex & square & gridless ] Token size enforcement, before core records the change as movement
-	patch.add(`${TOKEN_DOCUMENT}._preUpdate`, tokens.enforceTokenSize);
+	patches.add(`${TOKEN_DOCUMENT}._preUpdate`, tokens.enforceTokenSize);
 	// [ hex & square & gridless ] Dimension enforcement
-	patch.add(`${TOKEN_DOCUMENT}.applyActiveEffects`, tokens.enforceEffectDimensions);
+	patches.add(`${TOKEN_DOCUMENT}.applyActiveEffects`, tokens.enforceEffectDimensions);
 	// [ hex & square & gridless ] Custom distance to measurement for 3D support
-	patch.add(`${TOKEN_OBJECT}.distanceTo`, tokens.measureTokenDistance);
+	patches.add(`${TOKEN_OBJECT}.distanceTo`, tokens.measureTokenDistance);
 	// [ hex & square & gridless ] Reach enforcement support
-	patch.add(`${TOKEN_OBJECT}._onClickLeft2`, tokens.openTokenWithinReach);
+	patches.add(`${TOKEN_OBJECT}._onClickLeft2`, tokens.openTokenWithinReach);
 	// [ hex ] Tiny token snap points
-	patch.add(`${TOKEN_DOCUMENT}.getSnappedPosition`, tokens.snapTinyToken);
+	patches.add(`${TOKEN_DOCUMENT}.getSnappedPosition`, tokens.snapTinyToken);
 	// [ hex & square & gridless ] Chat template snap point
-	patch.add(`${REGION_OBJECT}.snappingMode`, regions.templateSnappingMode);
+	patches.add(`${REGION_OBJECT}.snappingMode`, regions.templateSnappingMode);
 	// [ hex & square & gridless ] Chat template placement
-	patch.add(`${REGION_LAYER}.placeRegion`, regions.placeChatTemplate);
+	patches.add(`${REGION_LAYER}.placeRegion`, regions.placeChatTemplate);
 	// [ hex & square & gridless ] Region cone and line rotation snapping
-	patch.add(`${REGION_LAYER}._onDragLeftMove`, regions.snapTemplateRotation);
+	patches.add(`${REGION_LAYER}._onDragLeftMove`, regions.snapTemplateRotation);
 	patchAurasOnceFound();
 	redrawAurasWhenDefeatChanges();
 	redoCoverageWhenBarrierEdgesChange();
-	cone.configureSystemConeDefaults({
+	cones.configureSystemConeDefaults({
 		placedAngle: PF2E_EFFECT_AREA_CONE_ANGLE,
 		angleByGrid: {hex: 90, square: 90, gridless: 90},
 		snapDegreesByGrid: {hex: 30, square: 45, gridless: 15}
@@ -49,19 +49,21 @@ function patchAurasOnceFound() {
 	// wrapped through a path of the module's own (patch.method).
 	const patchAuras = foundry.utils.debounce((rendererPrototype, tokenAuraPrototype) => {
 		// [ hex & gridless ] Aura highlighting
-		patch.method(rendererPrototype, 'AuraRenderer', 'highlight', auras.highlightAura);
+		patches.method(rendererPrototype, 'AuraRenderer', 'highlight', auras.highlightAura);
 		// [ hex & square & gridless ] Aura drawing
-		patch.method(rendererPrototype, 'AuraRenderer', 'draw', auras.drawAura);
+		patches.method(rendererPrototype, 'AuraRenderer', 'draw', auras.drawAura);
 		// [ hex & square & gridless ] Aura texture position
-		patch.method(rendererPrototype, 'AuraRenderer', 'repositionTexture', auras.positionAuraTexture);
+		patches.method(rendererPrototype, 'AuraRenderer', 'repositionTexture', auras.positionAuraTexture);
 		// [ hex & square & gridless ] Aura contain token
-		patch.method(tokenAuraPrototype, 'TokenAura', 'containsToken', auras.auraContainsToken);
+		patches.method(tokenAuraPrototype, 'TokenAura', 'containsToken', auras.auraContainsToken);
 		// [ hex & square & gridless ] Aura enable
-		patch.add('CONFIG.Scene.documentClass.prototype.canHaveAuras', auras.allowAuras);
-		patch.defer(auras.redrawTokensWithAuras);
+		patches.add('CONFIG.Scene.documentClass.prototype.canHaveAuras', auras.allowAuras);
+		patches.defer(auras.redrawTokensWithAuras);
 	}, 100);
 	const findAurasHook = Hooks.on('refreshToken', token => {
-		if (!(token.auras?.size > 0)) return;
+		if (!(token.auras?.size > 0)) {
+			return;
+		}
 		const renderer = token.auras.values().next().value;
 		const tokenAura = token.document.auras?.values().next().value;
 		if (renderer && tokenAura) {
@@ -73,18 +75,26 @@ function patchAurasOnceFound() {
 
 function redrawAurasWhenDefeatChanges() {
 	const refreshAurasIfDefeatDisables = () => {
-		if (setting.get('system.f2e.aura.defeated-disable')) auras.redrawAuras();
+		if (settings.get('system.f2e.aura.defeated-disable')) {
+			auras.redrawAuras();
+		}
 	};
 	for (const hook of ['createActiveEffect', 'deleteActiveEffect']) {
 		Hooks.on(hook, effect => {
-			if (effect.statuses.has(CONFIG.specialStatusEffects.DEFEATED)) refreshAurasIfDefeatDisables();
+			if (effect.statuses.has(CONFIG.specialStatusEffects.DEFEATED)) {
+				refreshAurasIfDefeatDisables();
+			}
 		});
 	}
 	Hooks.on('updateCombatant', (combatant, changes) => {
-		if ('defeated' in changes) refreshAurasIfDefeatDisables();
+		if ('defeated' in changes) {
+			refreshAurasIfDefeatDisables();
+		}
 	});
 	Hooks.on('updateActor', (actor, changes) => {
-		if (foundry.utils.hasProperty(changes, 'system.attributes.hp')) refreshAurasIfDefeatDisables();
+		if (foundry.utils.hasProperty(changes, 'system.attributes.hp')) {
+			refreshAurasIfDefeatDisables();
+		}
 	});
 }
 
@@ -92,19 +102,25 @@ function redoCoverageWhenBarrierEdgesChange() {
 	// Barrier side edges (region/barrier/core-handoff.js) cut a measured area's line of effect as walls do, so they redo its coverage as the
 	// system does when a wall changes (WallDocumentPF2e#onEdgeChange).
 	Hooks.on('f2eGridEnhancements.barrierEdgesChanged', scene => {
-		if (scene !== canvas.scene) return;
+		if (scene !== canvas.scene) {
+			return;
+		}
 		const areas = scene.regions.filter(region => region.isMeasuredArea);
-		if (!areas.length) return;
+		if (!areas.length) {
+			return;
+		}
 		for (const area of areas) {
 			area.clearCoverage?.();
 			area.object?.renderFlags.set({refreshGeometry: true});
 		}
-		if (game.user.isActiveGM) scene.updateTokenRegions();
+		if (game.user.isActiveGM) {
+			scene.updateTokenRegions();
+		}
 	});
 }
 
 function registerSettings() {
-	setting.register(
+	settings.register(
 		'system.f2e.aura.defeated-disable',
 		new foundry.data.fields.BooleanField({
 			required: true,
@@ -113,8 +129,8 @@ function registerSettings() {
 			initial: true
 		})
 	);
-	setting.listen('system.f2e.aura.defeated-disable', () => auras.redrawAuras());
-	setting.register(
+	settings.listen('system.f2e.aura.defeated-disable', () => auras.redrawAuras());
+	settings.register(
 		'system.f2e.reach-exception',
 		new foundry.data.fields.BooleanField({
 			required: true,

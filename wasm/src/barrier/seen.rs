@@ -44,7 +44,13 @@ pub fn barriers_seen_from(scene: &Scene, from: &SeenFrom, bounds: &[f64; 6]) -> 
 			// one-way walls as for a ray from the source (Edge#orientPoint of the source is its direction)
 			if wall.edge_direction != 0 {
 				let orientation = (wall.start[1] - y) * (wall.end[0] - x) - (wall.start[0] - x) * (wall.end[1] - y);
-				let side = if orientation == 0.0 { 0 } else if orientation < 0.0 { 1 } else { 2 };
+				let side = if orientation == 0.0 {
+					0
+				} else if orientation < 0.0 {
+					1
+				} else {
+					2
+				};
 				if side == wall.edge_direction {
 					return;
 				}
@@ -55,7 +61,17 @@ pub fn barriers_seen_from(scene: &Scene, from: &SeenFrom, bounds: &[f64; 6]) -> 
 				}
 				let mut distance = || distance_to_wall(wall.start, wall.end, range.bottom, range.top, x, y, elevation, pixels_per_unit);
 				let Some(restriction) = restriction_seen_from(sense, wall.thresholds[from.type_index], wall.attenuation, &mut distance, &from.sight) else { continue };
-				let shape = SeenShape::Vertical { ax: wall.start[0], ay: wall.start[1], bx: wall.end[0], by: wall.end[1], bottom: range.bottom, top: range.top, bottom_b: range.bottom, top_b: range.top, is_door: wall.is_door };
+				let shape = SeenShape::Vertical {
+					ax: wall.start[0],
+					ay: wall.start[1],
+					bx: wall.end[0],
+					by: wall.end[1],
+					bottom: range.bottom,
+					top: range.top,
+					bottom_b: range.bottom,
+					top_b: range.top,
+					is_door: wall.is_door,
+				};
 				seen.push(SeenBarrier { primitive, restriction, shape });
 			}
 		}

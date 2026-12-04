@@ -1,4 +1,4 @@
-import {CORE_ROTATION_SNAP_DEGREES, coneSnapDegrees, isFreeRotation} from '../../region/cone.js';
+import * as cones from '../../region/cone.js';
 
 export function templateSnappingMode(wrapped, region) {
 	const {CENTER, EDGE_MIDPOINT, VERTEX} = CONST.GRID_SNAPPING_MODES;
@@ -23,14 +23,16 @@ function isAimable(type) {
 }
 
 function rotationSnapDegrees(type, grid) {
-	return type === 'cone' ? (coneSnapDegrees(grid) ?? CORE_ROTATION_SNAP_DEGREES) : CORE_ROTATION_SNAP_DEGREES;
+	return type === 'cone' ? (cones.coneSnapDegrees(grid) ?? cones.CORE_ROTATION_SNAP_DEGREES) : cones.CORE_ROTATION_SNAP_DEGREES;
 }
 
 // pf2e's own placeRegion override sets these placement options for chat templates (on square grids only), so for those the
 // core method is called directly. The cone template angle and mouse wheel snapping are applied by region/cone.js, which
 // wraps the core placeRegion.
 export function placeChatTemplate(wrapped, layer, data, options = {}) {
-	if (!data.displayMeasurements || data.highlightMode !== 'coverage') return wrapped(data, options);
+	if (!data.displayMeasurements || data.highlightMode !== 'coverage') {
+		return wrapped(data, options);
+	}
 	const placementOptions = {...options};
 	const placement = {isAiming: false};
 	placementOptions.onMove = function (...args) {
@@ -38,7 +40,7 @@ export function placeChatTemplate(wrapped, layer, data, options = {}) {
 		if (placement.isAiming && isAimable(shape.type)) {
 			const angle = rotationSnapDegrees(shape.type, document.parent.grid);
 			const rotation = Math.toDegrees(Math.atan2(position.y - shape.y, position.x - shape.x));
-			shape.updateSource({rotation: isFreeRotation(event, angle) ? rotation : rotation.toNearest(angle)});
+			shape.updateSource({rotation: cones.isFreeRotation(event, angle) ? rotation : rotation.toNearest(angle)});
 			return false;
 		}
 		if (snap) {
@@ -69,6 +71,8 @@ export function placeChatTemplate(wrapped, layer, data, options = {}) {
 // pf2e's override snaps template cones to 45 degrees on square grids. Core's drag already snaps the rotation through
 // _getSnappedRotation (the cone snapping setting, see region/cone.js) and skips snapping with Shift, so it is used instead.
 export function snapTemplateRotation(wrapped, layer, event) {
-	if (!layer.templateMode) return wrapped(event);
+	if (!layer.templateMode) {
+		return wrapped(event);
+	}
 	return foundry.canvas.layers.RegionLayer.prototype._onDragLeftMove.call(layer, event);
 }

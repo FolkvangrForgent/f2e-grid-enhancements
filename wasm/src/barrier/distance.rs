@@ -64,4 +64,3 @@ pub fn distance_to_side(edge: &[f64], bottom: f64, top: f64, roof: Option<&Roof>
 	let vertical_gap = (bottom - elevation).max(elevation - top).max(0.0) * pixels_per_unit;
 	length_2d(distance_to_edges(edge, x, y), vertical_gap)
 }
-

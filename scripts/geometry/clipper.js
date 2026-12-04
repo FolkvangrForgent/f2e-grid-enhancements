@@ -18,9 +18,13 @@ export function signedArea(flatPath) {
 }
 
 export function withWinding(flatPath, signOfArea) {
-	if (Math.sign(signedArea(flatPath)) === signOfArea) return flatPath;
+	if (Math.sign(signedArea(flatPath)) === signOfArea) {
+		return flatPath;
+	}
 	const reversed = [];
-	for (let index = flatPath.length - 2; index >= 0; index -= 2) reversed.push(flatPath[index], flatPath[index + 1]);
+	for (let index = flatPath.length - 2; index >= 0; index -= 2) {
+		reversed.push(flatPath[index], flatPath[index + 1]);
+	}
 	return reversed;
 }
 
@@ -30,7 +34,9 @@ export function withWinding(flatPath, signOfArea) {
 // another scale: core's PolygonMesher's own. flatPath can be an array or a typed array.
 export const toClipperPath = (flatPath, scale = CONST.CLIPPER_SCALING_FACTOR) => {
 	const clipperPath = [];
-	for (let index = 0; index < flatPath.length; index += 2) clipperPath.push(new ClipperLib.IntPoint(Math.round(flatPath[index] * scale), Math.round(flatPath[index + 1] * scale)));
+	for (let index = 0; index < flatPath.length; index += 2) {
+		clipperPath.push(new ClipperLib.IntPoint(Math.round(flatPath[index] * scale), Math.round(flatPath[index + 1] * scale)));
+	}
 	return clipperPath;
 };
 
@@ -66,7 +72,9 @@ function treePaths(tree) {
 			collect(node.Childs(), nestingDepth + 1);
 		}
 	};
-	if (tree) collect(tree.Childs(), 0);
+	if (tree) {
+		collect(tree.Childs(), 0);
+	}
 	return paths;
 }
 
@@ -82,7 +90,9 @@ export const intersection = (subject, clipPaths) => nonZeroOperation(subject, cl
 // A PolyTree's outlines (even nesting depths), each with its holes; an outline inside a hole is one of its own.
 export function* outlinesWithTheirHoles(nodes, nestingDepth = 0) {
 	for (const node of nodes) {
-		if (nestingDepth % 2 === 0) yield {contour: node.Contour(), holes: node.Childs().map(child => child.Contour())};
+		if (nestingDepth % 2 === 0) {
+			yield {contour: node.Contour(), holes: node.Childs().map(child => child.Contour())};
+		}
 		yield* outlinesWithTheirHoles(node.Childs(), nestingDepth + 1);
 	}
 }

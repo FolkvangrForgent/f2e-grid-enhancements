@@ -1,36 +1,41 @@
 // Cutting a source's shape (core's sweep without walls) to the floors it lights, into a main piece with its holes and islands.
 
-import {piecesCutToLitFloors} from '../../crate/floors-codec.js';
-import * as log from '../../foundry/log.js';
-import {fromClipperPath, outlinesWithTheirHoles, signedArea} from '../../geometry/clipper.js';
-import {encodedLitFloors} from '../floors/index.js';
-import {boundingBox, distanceToOutline, inPiece, MIN_ORIGIN_DISTANCE_FROM_OUTLINE, MIN_PIECE_AREA_SQUARE_PIXELS, MIN_PIECE_WIDTH_PIXELS, perimeter, setPieces} from './polygon-holes.js';
+import * as floorsCodec from '../../crate/floors-codec.js';
+import * as logs from '../../foundry/log.js';
+import * as clippers from '../../geometry/clipper.js';
+import * as floors from '../floors/index.js';
+import * as polygonHoles from './polygon-holes.js';
 
 // The main piece comes first: the one around the origin (the source), else, when the origin is on an outline or in no piece
 // (a shadow covers it), the largest.
 export const piecesFromClipperTree = tree =>
-	[...outlinesWithTheirHoles(tree.Childs())].map(({contour, holes}) => {
-		const outline = new PIXI.Polygon(fromClipperPath(contour));
-		outline.holes = holes.map(hole => new PIXI.Polygon(fromClipperPath(hole)));
+	[...clippers.outlinesWithTheirHoles(tree.Childs())].map(({contour, holes}) => {
+		const outline = new PIXI.Polygon(clippers.fromClipperPath(contour));
+		outline.holes = holes.map(hole => new PIXI.Polygon(clippers.fromClipperPath(hole)));
 		return outline;
 	});
 
 export function mainPieceFirst(cutPieces, origin) {
 	// a long hairline has area, but its width (twice its area over its perimeter) is nothing
 	const isSliver = polygon => {
-		const area = Math.abs(signedArea(polygon.points));
-		return area < MIN_PIECE_AREA_SQUARE_PIXELS || (2 * area) / perimeter(polygon.points) < MIN_PIECE_WIDTH_PIXELS;
+		const area = Math.abs(clippers.signedArea(polygon.points));
+		return area < polygonHoles.MIN_PIECE_AREA_SQUARE_PIXELS || (2 * area) / polygonHoles.perimeter(polygon.points) < polygonHoles.MIN_PIECE_WIDTH_PIXELS;
 	};
 	const pieces = [];
 	for (const piece of cutPieces) {
 		piece.holes = piece.holes.filter(hole => !isSliver(hole));
-		if (!isSliver(piece)) pieces.push(piece);
+		if (!isSliver(piece)) {
+			pieces.push(piece);
+		}
 	}
-	if (!pieces.length) return pieces;
-	const holdsOrigin = piece => distanceToOutline(piece.points, origin.x, origin.y) > MIN_ORIGIN_DISTANCE_FROM_OUTLINE && inPiece(piece, polygon => polygon.contains(origin.x, origin.y));
+	if (!pieces.length) {
+		return pieces;
+	}
+	const holdsOrigin = piece =>
+		polygonHoles.distanceToOutline(piece.points, origin.x, origin.y) > polygonHoles.MIN_ORIGIN_DISTANCE_FROM_OUTLINE && polygonHoles.inPiece(piece, polygon => polygon.contains(origin.x, origin.y));
 	let mainIndex = pieces.findIndex(holdsOrigin);
 	if (mainIndex < 0) {
-		const areas = pieces.map(piece => Math.abs(signedArea(piece.points)));
+		const areas = pieces.map(piece => Math.abs(clippers.signedArea(piece.points)));
 		mainIndex = areas.indexOf(Math.max(...areas));
 	}
 	const [main] = pieces.splice(mainIndex, 1);
@@ -39,7 +44,12 @@ export function mainPieceFirst(cutPieces, origin) {
 
 export const TYPES_DRAWN_FROM_BARRIERS = new Set(['light', 'darkness', 'sight', 'sound']);
 
-export const CUT_BY_BARRIERS_CONFIG_KEY = 'f2eGridEnhancementsBarriers';
+// Marks a polygon config as drawn from barriers: a Symbol, so it cannot clash with core's fields or another module's (core's
+// deepClone leaves it out of a clone's config; the clone patch in index.js copies it over).
+export const CUT_BY_BARRIERS_CONFIG_KEY = Symbol('f2e-grid-enhancements.cutByBarriers');
+
+// The polygons the cut failed on, drawn again with core's sweep.
+export const failedPolygons = new WeakSet();
 
 // No barrier cuts a polygon whose walls are off either.
 export const areWallsOff = config => config.edgeTypes?.wall === false || config.edgeTypes?.wall?.mode === 0;
@@ -48,11 +58,13 @@ export const areWallsOff = config => config.edgeTypes?.wall === false || config.
 export function cutToLitFloors(polygon) {
 	polygon.holes = null;
 	polygon.islands = null;
-	if (polygon.points.length < 6) return;
+	if (polygon.points.length < 6) {
+		return;
+	}
 	const {origin, config} = polygon;
 	try {
-		const box = boundingBox(polygon.points, 2);
-		const encodedLit = encodedLitFloors(
+		const box = polygonHoles.boundingBox(polygon.points, 2);
+		const encodedLit = floors.encodedLitFloors(
 			{
 				scene: config.level?.parent ?? canvas.scene,
 				origin,
@@ -69,10 +81,10 @@ export function cutToLitFloors(polygon) {
 			},
 			box
 		);
-		const cutPieces = piecesCutToLitFloors(polygon.points, encodedLit);
-		setPieces(polygon, mainPieceFirst(cutPieces, origin));
+		const cutPieces = floorsCodec.piecesCutToLitFloors(polygon.points, encodedLit);
+		polygonHoles.setPieces(polygon, mainPieceFirst(cutPieces, origin));
 	} catch (error) {
-		polygon.f2eGridEnhancementsFailed = true;
-		log.error("could not draw a source from barriers; using core's sweep", error);
+		failedPolygons.add(polygon);
+		logs.error("could not draw a source from barriers; using core's sweep", error);
 	}
 }

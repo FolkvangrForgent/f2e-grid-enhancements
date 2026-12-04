@@ -9,7 +9,9 @@ export function writeInput(exports, values) {
 // numbers, copied straight into the input buffer without joining them first.
 export function writeInputParts(exports, parts) {
 	let length = 0;
-	for (const part of parts) length += typeof part === 'number' ? 1 : part.length;
+	for (const part of parts) {
+		length += typeof part === 'number' ? 1 : part.length;
+	}
 	const pointer = exports.input_buffer(length);
 	const input = new Float64Array(exports.memory.buffer, pointer, length);
 	let offset = 0;
@@ -34,9 +36,13 @@ export class Encoder {
 	length = 0;
 
 	#reserve(count) {
-		if (this.length + count <= this.#values.length) return;
+		if (this.length + count <= this.#values.length) {
+			return;
+		}
 		let capacity = this.#values.length * 2;
-		while (capacity < this.length + count) capacity *= 2;
+		while (capacity < this.length + count) {
+			capacity *= 2;
+		}
 		const grown = new Float64Array(capacity);
 		grown.set(this.#values.subarray(0, this.length));
 		this.#values = grown;
@@ -44,13 +50,17 @@ export class Encoder {
 
 	push(...values) {
 		this.#reserve(values.length);
-		for (let index = 0; index < values.length; index++) this.#values[this.length++] = values[index];
+		for (let index = 0; index < values.length; index++) {
+			this.#values[this.length++] = values[index];
+		}
 	}
 
 	list(values) {
 		this.#reserve(values.length + 1);
 		this.#values[this.length++] = values.length;
-		for (let index = 0; index < values.length; index++) this.#values[this.length++] = values[index];
+		for (let index = 0; index < values.length; index++) {
+			this.#values[this.length++] = values[index];
+		}
 	}
 
 	paths(paths) {
@@ -59,7 +69,9 @@ export class Encoder {
 		for (const path of paths) {
 			this.#reserve(path.length + 1);
 			this.#values[this.length++] = path.length / 2;
-			for (let index = 0; index < path.length; index++) this.#values[this.length++] = path[index];
+			for (let index = 0; index < path.length; index++) {
+				this.#values[this.length++] = path[index];
+			}
 		}
 	}
 

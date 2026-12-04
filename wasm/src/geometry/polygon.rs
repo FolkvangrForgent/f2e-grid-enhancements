@@ -190,10 +190,7 @@ pub fn line_inside(paths: &[Path], alpha: f64, beta: f64, gamma: f64) -> Vec<f64
 
 /// The parts of `paths` where 0 <= alpha x + beta y + gamma <= limit, cut in floating point.
 pub fn cut_to_slab(paths: &[Path], alpha: f64, beta: f64, gamma: f64, limit: f64) -> Vec<Path> {
-	paths
-		.iter()
-		.filter_map(|path| clip_to_half_plane(path, -alpha, -beta, -gamma).and_then(|above| clip_to_half_plane(&above, alpha, beta, gamma - limit)))
-		.collect()
+	paths.iter().filter_map(|path| clip_to_half_plane(path, -alpha, -beta, -gamma).and_then(|above| clip_to_half_plane(&above, alpha, beta, gamma - limit))).collect()
 }
 
 /// Even-odd point-in-polygon over paths' edges, a point exactly on an outline moved a hair along (dx, dy), as

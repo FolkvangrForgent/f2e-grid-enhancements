@@ -1,14 +1,14 @@
 // documents/barriers.js reads these fields.
 
-import {BARRIER_BEHAVIOR_TYPE} from '../../documents/barriers.js';
-import {ROOF_SHAPES} from '../../geometry/roof.js';
+import * as barrierDocuments from '../../documents/barriers.js';
+import * as roofs from '../../geometry/roof.js';
 
 export function install() {
 	Hooks.once('init', () => {
-		CONFIG.RegionBehavior.dataModels[BARRIER_BEHAVIOR_TYPE] = BarrierRegionBehaviorType;
-		CONFIG.RegionBehavior.typeIcons[BARRIER_BEHAVIOR_TYPE] = 'fa-solid fa-layer-group';
-		CONFIG.RegionBehavior.typeLabels[BARRIER_BEHAVIOR_TYPE] = 'f2e-grid-enhancements.general.behavior.barrier.label';
-		CONFIG.RegionBehavior.typeHints[BARRIER_BEHAVIOR_TYPE] = 'f2e-grid-enhancements.general.behavior.barrier.hint';
+		CONFIG.RegionBehavior.dataModels[barrierDocuments.BARRIER_BEHAVIOR_TYPE] = BarrierRegionBehaviorType;
+		CONFIG.RegionBehavior.typeIcons[barrierDocuments.BARRIER_BEHAVIOR_TYPE] = 'fa-solid fa-layer-group';
+		CONFIG.RegionBehavior.typeLabels[barrierDocuments.BARRIER_BEHAVIOR_TYPE] = 'f2e-grid-enhancements.general.behavior.barrier.label';
+		CONFIG.RegionBehavior.typeHints[barrierDocuments.BARRIER_BEHAVIOR_TYPE] = 'f2e-grid-enhancements.general.behavior.barrier.hint';
 	});
 }
 
@@ -64,7 +64,7 @@ export class BarrierRegionBehaviorType extends foundry.data.regionBehaviors.Regi
 			// the region's top as a roof (geometry/roof.js), rising from its Bottom (flattened below its Top); its sides and any core
 			// surfaces on its top follow it
 			roof: new fields.SchemaField({
-				shape: roofChoiceField('shape', 'none', ['none', ...ROOF_SHAPES], 'roofs'),
+				shape: roofChoiceField('shape', 'none', ['none', ...roofs.ROOF_SHAPES], 'roofs'),
 				// manual: the ridge along `direction` (degrees clockwise from east) at `ridge` (percent across, 0 its left side facing the
 				// direction), repeated `ridgeCount` times across
 				direction: new fields.AngleField({initial: 0, label: 'MEASUREMENT.Direction'}),

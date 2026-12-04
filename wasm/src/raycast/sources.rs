@@ -248,7 +248,15 @@ impl SourceQuery<'_, '_> {
 		let side_heights = |bottom: f64, top: f64, bottom_b: f64, top_b: f64| {
 			let below = min_z.min(top).min(top_b) - 1.0;
 			let above = max_z.max(bottom).max(bottom_b) + 1.0;
-			let bounded = |elevation: f64| (if elevation.is_finite() { elevation } else if elevation > 0.0 { above } else { below }) - ELEVATION_HAIR;
+			let bounded = |elevation: f64| {
+				(if elevation.is_finite() {
+					elevation
+				} else if elevation > 0.0 {
+					above
+				} else {
+					below
+				}) - ELEVATION_HAIR
+			};
 			(bounded(bottom), bounded(top), bounded(bottom_b), bounded(top_b))
 		};
 		// (t, limited, change, normal): a normal shadow or two limited ones hide
@@ -451,4 +459,3 @@ pub fn spans_through_sources(scene: &Scene, origin: [f64; 3], destination: [f64;
 	spans.sort_by(|first, second| first.enter_t.total_cmp(&second.enter_t).then(first.volume.cmp(&second.volume)));
 	spans
 }
-

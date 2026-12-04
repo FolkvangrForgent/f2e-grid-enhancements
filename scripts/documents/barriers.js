@@ -1,7 +1,8 @@
-import {regionOutlines} from '../geometry/edges.js';
-import {ROOF_SHAPES, roofFaces} from '../geometry/roof.js';
-import {gridUnitPixels} from './grid.js';
-import {EMPTY_ARRAY} from './restrictions.js';
+import * as caches from '../cache.js';
+import * as edgeGeometry from '../geometry/edges.js';
+import * as roofs from '../geometry/roof.js';
+import * as grids from './grid.js';
+import * as restrictions from './restrictions.js';
 
 export const BARRIER_BEHAVIOR_TYPE = 'f2e-grid-enhancements.barrier';
 export const isDefineBarrier = behavior => behavior.type === BARRIER_BEHAVIOR_TYPE;
@@ -10,10 +11,16 @@ export const isDefineBarrier = behavior => behavior.type === BARRIER_BEHAVIOR_TY
 // included (as null) for the caller to leave out.
 export function placedElevations(region, onBottom, onTop) {
 	const {bottom, top} = region.elevation;
-	if (bottom === top) return onBottom || onTop ? [bottom] : [];
+	if (bottom === top) {
+		return onBottom || onTop ? [bottom] : [];
+	}
 	const elevations = [];
-	if (onBottom) elevations.push(bottom);
-	if (onTop) elevations.push(top);
+	if (onBottom) {
+		elevations.push(bottom);
+	}
+	if (onTop) {
+		elevations.push(top);
+	}
 	return elevations;
 }
 
@@ -26,9 +33,13 @@ export const ROOF_FIELD_DEFAULTS = {shape: 'none', pitch: 0, direction: 0, ridge
 // left out). Null when none does.
 export function roofBehavior(region) {
 	for (const behavior of region.behaviors) {
-		if (behavior.disabled || !isDefineBarrier(behavior)) continue;
+		if (behavior.disabled || !isDefineBarrier(behavior)) {
+			continue;
+		}
 		const roof = behavior.system.roof;
-		if (ROOF_SHAPES.includes(roof?.shape) && roof.pitch > 0) return behavior;
+		if (roofs.ROOF_SHAPES.includes(roof?.shape) && roof.pitch > 0) {
+			return behavior;
+		}
 	}
 	return null;
 }
@@ -36,7 +47,9 @@ export function roofBehavior(region) {
 // Inactive regions (hidden, or attached to a hidden token) have none, as core treats their surfaces.
 export function regionRoof(region) {
 	const roof = region.active ? roofBehavior(region)?.system.roof : null;
-	if (!roof) return null;
+	if (!roof) {
+		return null;
+	}
 	return Object.fromEntries(Object.entries(ROOF_FIELD_DEFAULTS).map(([name, defaultValue]) => [name, roof[name] ?? defaultValue]));
 }
 
@@ -48,31 +61,28 @@ export function regionTopShown(region) {
 
 // Cached per region shape and roof, since the index, the roof plan and the behavior's window all ask and the straight
 // skeleton is costly.
-const MAX_CACHED_ROOFS_PER_SHAPE = 16;
-const roofFacesByPolygonTree = new WeakMap();
+const roofFacesCacheOf = caches.create(16);
 export function regionRoofFaces(region, roof = regionRoof(region)) {
-	if (!roof || !ROOF_SHAPES.includes(roof.shape)) return null;
+	if (!roof || !roofs.ROOF_SHAPES.includes(roof.shape)) {
+		return null;
+	}
 	const top = region.elevation.top ?? Infinity;
 	const bottom = region.elevation.bottom ?? -Infinity;
-	const pixelsPerUnit = gridUnitPixels(region.parent.grid);
-	let facesByRoofKey = roofFacesByPolygonTree.get(region.polygonTree);
-	if (!facesByRoofKey) roofFacesByPolygonTree.set(region.polygonTree, (facesByRoofKey = new Map()));
+	const pixelsPerUnit = grids.gridUnitPixels(region.parent.grid);
 	const roofKey = [...Object.keys(ROOF_FIELD_DEFAULTS).map(name => roof[name]), top, bottom, pixelsPerUnit].join('|');
-	let faces = facesByRoofKey.get(roofKey);
-	if (faces === undefined) {
-		faces = roofFaces(regionOutlines(region), roof, top, bottom, pixelsPerUnit);
-		if (facesByRoofKey.size >= MAX_CACHED_ROOFS_PER_SHAPE) facesByRoofKey.delete(facesByRoofKey.keys().next().value);
-		facesByRoofKey.set(roofKey, faces);
-	}
-	return faces;
+	return roofFacesCacheOf(region.polygonTree).getOrCompute(roofKey, () => roofs.roofFaces(edgeGeometry.regionOutlines(region), roof, top, bottom, pixelsPerUnit));
 }
 
 // Darkness follows light, as for walls; thresholds are in pixels.
 export function regionBarriers(region, pixelsPerUnit) {
-	if (!region.active) return EMPTY_ARRAY;
+	if (!region.active) {
+		return restrictions.EMPTY_ARRAY;
+	}
 	const barriers = [];
 	for (const behavior of region.behaviors) {
-		if (behavior.disabled || !isDefineBarrier(behavior)) continue;
+		if (behavior.disabled || !isDefineBarrier(behavior)) {
+			continue;
+		}
 		const {bottom, top, sides, light, move, sight, sound, direction, threshold} = behavior.system;
 		const gridUnitsToPixels = distance => (distance ? distance * pixelsPerUnit : null);
 		barriers.push({
@@ -86,5 +96,5 @@ export function regionBarriers(region, pixelsPerUnit) {
 			direction
 		});
 	}
-	return barriers.length ? barriers : EMPTY_ARRAY;
+	return barriers.length ? barriers : restrictions.EMPTY_ARRAY;
 }

@@ -3,7 +3,9 @@
 export function addLevelsTabCheckbox(sheet, element, flag) {
 	const tab = element.querySelector('.tab[data-tab="levels"]');
 	const name = `flags.f2e-grid-enhancements.${flag}`;
-	if (!tab || tab.querySelector(`[name="${name}"]`)) return null;
+	if (!tab || tab.querySelector(`[name="${name}"]`)) {
+		return null;
+	}
 	const field = new foundry.data.fields.BooleanField({
 		label: `f2e-grid-enhancements.general.scene.${flag}`,
 		hint: `f2e-grid-enhancements.general.scene.${flag}-hint`

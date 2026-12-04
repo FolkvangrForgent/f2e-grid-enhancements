@@ -85,17 +85,9 @@
 					}
 				},
 				"scene": {
-					"title": "Default New Scene",
+					"title": "New Scene Defaults",
 					"grid-type": {
-						"name": "Grid Type",
-						"choices": {
-							"gridless": "Gridless",
-							"square": "Square",
-							"hex-odd-r": "Hexagonal Rows - Odd",
-							"hex-even-r": "Hexagonal Rows - Even",
-							"hex-odd-q": "Hexagonal Columns - Odd",
-							"hex-even-q": "Hexagonal Columns - Even"
-						}
+						"name": "Grid Type"
 					},
 					"level-name": {
 						"name": "Level Name"

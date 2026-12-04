@@ -1,22 +1,22 @@
 import * as distance from '../../distance/index.js';
-import {gridIsFeet} from '../../documents/grid.js';
-import {tokenCenterMiddle, tokenDepth, tokenHeight, tokenWidth} from '../../documents/token.js';
-import * as setting from '../../foundry/setting.js';
+import * as grids from '../../documents/grid.js';
+import * as tokenDocuments from '../../documents/token.js';
+import * as settings from '../../foundry/setting.js';
 
 const ALTERNATING_DIAGONALS = [CONST.GRID_DIAGONALS.ALTERNATING_1, CONST.GRID_DIAGONALS.ALTERNATING_2];
 
 // The 10-foot reach exception: on 5-foot alternating-diagonal grids, one space off a path with more than one diagonal.
 function reachExceptionDiscount(grid, path) {
-	if (grid.distance === 5 && path.diagonals > 1 && ALTERNATING_DIAGONALS.includes(grid.diagonals) && gridIsFeet(grid)) {
+	if (grid.distance === 5 && path.diagonals > 1 && ALTERNATING_DIAGONALS.includes(grid.diagonals) && grids.gridIsFeet(grid)) {
 		return path.distance - grid.distance;
 	}
 	return path.distance;
 }
 
 export function measureTokenDistance(wrapped, token, target, options) {
-	const discount = options?.reach === 10 && setting.get('system.f2e.reach-exception') ? reachExceptionDiscount : undefined;
-	const targetTokenOrPoint = target instanceof foundry.canvas.placeables.Token ? target : {...tokenCenterMiddle(token), ...target};
-	return Math.max(0, Math.round(distance.distance(token.scene.grid, token, targetTokenOrPoint, discount) * 10) / 10);
+	const discount = options?.reach === 10 && settings.get('system.f2e.reach-exception') ? reachExceptionDiscount : undefined;
+	const targetVolumeOrPoint = target instanceof foundry.canvas.placeables.Token ? target.document : {...tokenDocuments.tokenCenterMiddle(token), ...target};
+	return Math.max(0, Math.round(distance.distance(token.scene.grid, tokenDocuments.asTokenDocument(token), targetVolumeOrPoint, discount) * 10) / 10);
 }
 
 // Opening a loot actor's or corpse's sheet is an Interact, so it needs the target within the opener's manipulate reach, with
@@ -24,13 +24,17 @@ export function measureTokenDistance(wrapped, token, target, options) {
 // runs on square grids only and measures without the reach exception, so the system's handler is not called: its secret
 // token rule is kept here and core's handler opens the sheet.
 export function openTokenWithinReach(wrapped, token, event) {
-	if (token.document.isSecret) return;
+	if (token.document.isSecret) {
+		return;
+	}
 	const reachEnforcement = game.pf2e?.settings?.automation?.reachEnforcement;
 	const requiresReach = reachEnforcement?.has(token.actor?.isOfType('loot') ? (token.actor.isLoot ? 'loot' : 'merchants') : 'corpses');
 	if (requiresReach && !token.document.isOwner && token.actor?.isLootableBy(game.user)) {
 		const userTokens = [...new Set([token.layer.controlled, game.user.character?.getActiveTokens(true, false) ?? []].flat())];
 		const isInReach = userTokens.some(userToken => {
-			if (!userToken.actor?.isOwner || !userToken.actor.isOfType('creature', 'party')) return false;
+			if (!userToken.actor?.isOwner || !userToken.actor.isOfType('creature', 'party')) {
+				return false;
+			}
 			const reach = userToken.actor.system.attributes.reach.manipulate;
 			return userToken.distanceTo(token, {reach}) <= reach;
 		});
@@ -54,7 +58,9 @@ export function snapTinyToken(wrapped, tokenDocument, data) {
 		...data
 	};
 	const grid = tokenDocument.scene?.grid;
-	if (!grid?.isHexagonal || width >= 1 || height >= 1) return snapped;
+	if (!grid?.isHexagonal || width >= 1 || height >= 1) {
+		return snapped;
+	}
 	const halfWidth = (width * grid.size) / 2;
 	const halfHeight = (height * grid.size) / 2;
 	const tokenCenterPoint = {x: x + halfWidth, y: y + halfHeight};
@@ -81,39 +87,59 @@ export function install() {
 function enforcedSizes(token, data) {
 	const merged = {...token._source, ...data, scene: token.parent};
 	const sizes = {};
-	if (typeof data.width === 'number') sizes.width = tokenWidth(merged);
-	if (typeof data.height === 'number') sizes.height = tokenHeight(merged);
-	if (typeof data.depth === 'number') sizes.depth = tokenDepth(merged);
+	if (typeof data.width === 'number') {
+		sizes.width = tokenDocuments.tokenWidth(merged);
+	}
+	if (typeof data.height === 'number') {
+		sizes.height = tokenDocuments.tokenHeight(merged);
+	}
+	if (typeof data.depth === 'number') {
+		sizes.depth = tokenDocuments.tokenDepth(merged);
+	}
 	return sizes;
 }
 
 function sizeEnforcementChanges(token, data) {
 	const changes = {};
 	for (const [key, size] of Object.entries(enforcedSizes(token, data))) {
-		if (size !== data[key]) changes[key] = size;
+		if (size !== data[key]) {
+			changes[key] = size;
+		}
 	}
 	if ('width' in changes || 'height' in changes) {
 		const position = {...token._source, ...data};
 		const snapped = token.getSnappedPosition({...position, ...changes});
-		if (snapped.x !== position.x) changes.x = snapped.x;
-		if (snapped.y !== position.y) changes.y = snapped.y;
+		if (snapped.x !== position.x) {
+			changes.x = snapped.x;
+		}
+		if (snapped.y !== position.y) {
+			changes.y = snapped.y;
+		}
 	}
 	return changes;
 }
 
 function enforceSizeOnCreate(token, data, options, userId) {
-	if (game.user.id !== userId) return;
+	if (game.user.id !== userId) {
+		return;
+	}
 	const changes = sizeEnforcementChanges(token, token._source);
-	if (!foundry.utils.isEmpty(changes)) token.updateSource(changes);
+	if (!foundry.utils.isEmpty(changes)) {
+		token.updateSource(changes);
+	}
 }
 
 export function enforceEffectDimensions(wrapped, token, phase) {
 	const result = wrapped(phase);
-	if (token.overrides) Object.assign(token.overrides, enforcedSizes(token, token.overrides));
+	if (token.overrides) {
+		Object.assign(token.overrides, enforcedSizes(token, token.overrides));
+	}
 	return result;
 }
 
 export function enforceTokenSize(wrapped, token, changed, options, user) {
-	if (user.id === game.user.id) Object.assign(changed, sizeEnforcementChanges(token, changed));
+	if (user.id === game.user.id) {
+		Object.assign(changed, sizeEnforcementChanges(token, changed));
+	}
 	return wrapped(changed, options, user);
 }

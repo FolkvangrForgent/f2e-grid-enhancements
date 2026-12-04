@@ -2,8 +2,8 @@
 // and each edge's roof face is what it sweeps. Worked out by following that wavefront from event to event: an edge shrinking
 // to nothing (its ends meet), or a reflex corner running into an edge (splitting the wavefront in two). Between events every
 // wavefront edge sweeps a trapezoid of its face; the faces are those trapezoids together.
-import {signedArea} from './clipper.js';
-import {ringCornersKept} from './simplify.js';
+import * as clippers from './clipper.js';
+import * as simplify from './simplify.js';
 
 const NEGLIGIBLE_PIXELS = 1e-7;
 const MAX_EVENTS_PER_EDGE_PAIR = 50;
@@ -12,14 +12,18 @@ const MAX_EVENTS_PER_EDGE_PAIR = 50;
 // normal when the edges run straight on, still when they double back.
 function cornerVelocity(n1x, n1y, n2x, n2y) {
 	const determinant = n1x * n2y - n1y * n2x;
-	if (Math.abs(determinant) > 1e-12) return [(n2y - n1y) / determinant, (n1x - n2x) / determinant];
+	if (Math.abs(determinant) > 1e-12) {
+		return [(n2y - n1y) / determinant, (n1x - n2x) / determinant];
+	}
 	return n1x * n2x + n1y * n2y > 0 ? [n1x, n1y] : [0, 0];
 }
 
 // Wound positively: the inside is to the left of each edge.
 function withoutRepeatedOrCollinearPoints(points) {
 	let corners = [];
-	for (let index = 0; index < points.length; index += 2) corners.push([points[index], points[index + 1]]);
+	for (let index = 0; index < points.length; index += 2) {
+		corners.push([points[index], points[index + 1]]);
+	}
 	let changed = true;
 	while (changed && corners.length >= 3) {
 		changed = false;
@@ -34,8 +38,12 @@ function withoutRepeatedOrCollinearPoints(points) {
 			}
 		}
 	}
-	if (corners.length < 3) return null;
-	if (signedArea(corners.flat()) < 0) corners = corners.reverse();
+	if (corners.length < 3) {
+		return null;
+	}
+	if (clippers.signedArea(corners.flat()) < 0) {
+		corners = corners.reverse();
+	}
 	return corners;
 }
 
@@ -45,7 +53,9 @@ function withoutRepeatedOrCollinearPoints(points) {
 const MAX_CORNERS_KEPT_AS_IS = 8;
 export function roofOutline(points, tolerance, grow = true) {
 	const corners = withoutRepeatedOrCollinearPoints(points);
-	if (!corners || corners.length <= MAX_CORNERS_KEPT_AS_IS) return points;
+	if (!corners || corners.length <= MAX_CORNERS_KEPT_AS_IS) {
+		return points;
+	}
 	// split the ring at its two corners farthest apart
 	const farthestFrom = (fromIndex, indexes) =>
 		indexes.reduce(
@@ -59,8 +69,10 @@ export function roofOutline(points, tolerance, grow = true) {
 	const allIndexes = corners.map((_, index) => index);
 	const start = farthestFrom(0, allIndexes);
 	const end = farthestFrom(start, allIndexes);
-	const keptIndexes = ringCornersKept(corners, tolerance, start, end);
-	if (keptIndexes.size === corners.length || keptIndexes.size < 3) return points;
+	const keptIndexes = simplify.ringCornersKept(corners, tolerance, start, end);
+	if (keptIndexes.size === corners.length || keptIndexes.size < 3) {
+		return points;
+	}
 	const kept = corners.filter((_, index) => keptIndexes.has(index));
 	// out (or in) along each corner's bisector, so every edge moves by the tolerance
 	const signedTolerance = grow ? tolerance : -tolerance;
@@ -79,10 +91,14 @@ export function roofOutline(points, tolerance, grow = true) {
 
 export function isConvex(points) {
 	const corners = withoutRepeatedOrCollinearPoints(points);
-	if (!corners) return false;
+	if (!corners) {
+		return false;
+	}
 	for (let index = 0; index < corners.length; index++) {
 		const [previous, here, next] = [corners[(index + corners.length - 1) % corners.length], corners[index], corners[(index + 1) % corners.length]];
-		if ((here[0] - previous[0]) * (next[1] - here[1]) - (here[1] - previous[1]) * (next[0] - here[0]) < 0) return false;
+		if ((here[0] - previous[0]) * (next[1] - here[1]) - (here[1] - previous[1]) * (next[0] - here[0]) < 0) {
+			return false;
+		}
 	}
 	return true;
 }
@@ -92,7 +108,9 @@ export function isConvex(points) {
 // degenerate or the wavefront cannot be followed. A hole's wavefront moves out and joins the one it runs into.
 export function straightSkeleton(points, holes = []) {
 	const outline = withoutRepeatedOrCollinearPoints(points);
-	if (!outline) return null;
+	if (!outline) {
+		return null;
+	}
 	// each outline with the polygon to the left of its edges: the outer one wound positively, holes the other way
 	const loops = [
 		outline,
@@ -121,11 +139,13 @@ export function straightSkeleton(points, holes = []) {
 	let wavefronts = loops.map((corners, loop) => corners.map(([x, y], index) => wavefrontCorner(x, y, firstEdges[loop] + ((index + corners.length - 1) % corners.length), firstEdges[loop] + index)));
 	const faces = edges.map(() => []);
 	let sweptDistance = 0;
-	const isCollapsed = wavefront => wavefront.length < 3 || Math.abs(signedArea(wavefront.flatMap(({x, y}) => [x, y]))) < 1e-6;
+	const isCollapsed = wavefront => wavefront.length < 3 || Math.abs(clippers.signedArea(wavefront.flatMap(({x, y}) => [x, y]))) < 1e-6;
 
 	for (let step = 0; step < MAX_EVENTS_PER_EDGE_PAIR * edges.length * edges.length + 100; step++) {
 		wavefronts = wavefronts.filter(wavefront => !isCollapsed(wavefront));
-		if (!wavefronts.length) return {edges, faces, time: sweptDistance};
+		if (!wavefronts.length) {
+			return {edges, faces, time: sweptDistance};
+		}
 		let next = {after: Infinity};
 		wavefronts.forEach((wavefront, which) => {
 			const count = wavefront.length;
@@ -135,33 +155,47 @@ export function straightSkeleton(points, holes = []) {
 				const length = (end.x - start.x) * dx + (end.y - start.y) * dy;
 				const shrinking = (end.vx - start.vx) * dx + (end.vy - start.vy) * dy;
 				const after = length <= NEGLIGIBLE_PIXELS ? 0 : shrinking < -1e-12 ? -length / shrinking : Infinity;
-				if (after < next.after) next = {after, kind: 'edge', which, index};
+				if (after < next.after) {
+					next = {after, kind: 'edge', which, index};
+				}
 			}
 			// a reflex corner running into an edge: of its own wavefront (splitting it), or of another (joining them)
 			for (let reflexIndex = 0; reflexIndex < count; reflexIndex++) {
 				const reflex = wavefront[reflexIndex];
-				if (!reflex.isReflex) continue;
+				if (!reflex.isReflex) {
+					continue;
+				}
 				for (const [other, target] of wavefronts.entries()) {
 					const targetCount = target.length;
 					for (let index = 0; index < targetCount; index++) {
-						if (other === which && (index === reflexIndex || (index + 1) % count === reflexIndex)) continue;
+						if (other === which && (index === reflexIndex || (index + 1) % count === reflexIndex)) {
+							continue;
+						}
 						const [start, end] = [target[index], target[(index + 1) % targetCount]];
 						const edge = edges[start.next];
 						const ahead = (reflex.x - start.x) * edge.nx + (reflex.y - start.y) * edge.ny;
 						const closing = 1 - (reflex.vx * edge.nx + reflex.vy * edge.ny);
-						if (closing <= 1e-12 || ahead < -NEGLIGIBLE_PIXELS) continue;
+						if (closing <= 1e-12 || ahead < -NEGLIGIBLE_PIXELS) {
+							continue;
+						}
 						const after = Math.max(0, ahead / closing);
-						if (after >= next.after) continue;
+						if (after >= next.after) {
+							continue;
+						}
 						// where it meets the edge's line then, within the edge as it then is
 						const along = (reflex.x + reflex.vx * after - (start.x + start.vx * after)) * edge.dx + (reflex.y + reflex.vy * after - (start.y + start.vy * after)) * edge.dy;
 						const span = (end.x + end.vx * after - (start.x + start.vx * after)) * edge.dx + (end.y + end.vy * after - (start.y + start.vy * after)) * edge.dy;
-						if (span < -NEGLIGIBLE_PIXELS || along < -NEGLIGIBLE_PIXELS || along > span + NEGLIGIBLE_PIXELS) continue;
+						if (span < -NEGLIGIBLE_PIXELS || along < -NEGLIGIBLE_PIXELS || along > span + NEGLIGIBLE_PIXELS) {
+							continue;
+						}
 						next = {after, kind: other === which ? 'split' : 'join', which, other, index, reflexIndex};
 					}
 				}
 			}
 		});
-		if (!Number.isFinite(next.after)) return null;
+		if (!Number.isFinite(next.after)) {
+			return null;
+		}
 		// every wavefront edge sweeps its face up to then
 		if (next.after > 0) {
 			for (const wavefront of wavefronts) {
@@ -184,7 +218,9 @@ export function straightSkeleton(points, holes = []) {
 			const [start, end] = [wavefront[next.index], wavefront[(next.index + 1) % count]];
 			const merged = wavefrontCorner((start.x + end.x) / 2, (start.y + end.y) / 2, start.previous, end.next);
 			const rest = [];
-			for (let offset = 2; offset < count; offset++) rest.push(wavefront[(next.index + offset) % count]);
+			for (let offset = 2; offset < count; offset++) {
+				rest.push(wavefront[(next.index + offset) % count]);
+			}
 			wavefronts[next.which] = [merged, ...rest];
 		} else if (next.kind === 'join') {
 			// the reflex corner joins the two wavefronts where it meets the other's edge: from the corner along that edge to its end,
@@ -193,9 +229,13 @@ export function straightSkeleton(points, holes = []) {
 			const target = wavefronts[next.other];
 			const edgeId = target[next.index].next;
 			const joined = [wavefrontCorner(reflex.x, reflex.y, reflex.previous, edgeId)];
-			for (let offset = 1; offset <= target.length; offset++) joined.push(target[(next.index + offset) % target.length]);
+			for (let offset = 1; offset <= target.length; offset++) {
+				joined.push(target[(next.index + offset) % target.length]);
+			}
 			joined.push(wavefrontCorner(reflex.x, reflex.y, edgeId, reflex.next));
-			for (let offset = 1; offset < count; offset++) joined.push(wavefront[(next.reflexIndex + offset) % count]);
+			for (let offset = 1; offset < count; offset++) {
+				joined.push(wavefront[(next.reflexIndex + offset) % count]);
+			}
 			wavefronts = wavefronts.filter((_, which) => which !== next.which && which !== next.other);
 			wavefronts.push(joined);
 		} else {
@@ -206,10 +246,14 @@ export function straightSkeleton(points, holes = []) {
 			const first = [wavefrontCorner(reflex.x, reflex.y, edgeId, reflex.next)];
 			for (let index = (next.reflexIndex + 1) % count; ; index = (index + 1) % count) {
 				first.push(wavefront[index]);
-				if (index === next.index) break;
+				if (index === next.index) {
+					break;
+				}
 			}
 			const second = [wavefrontCorner(reflex.x, reflex.y, reflex.previous, edgeId)];
-			for (let index = (next.index + 1) % count; index !== next.reflexIndex; index = (index + 1) % count) second.push(wavefront[index]);
+			for (let index = (next.index + 1) % count; index !== next.reflexIndex; index = (index + 1) % count) {
+				second.push(wavefront[index]);
+			}
 			wavefronts.splice(next.which, 1, first, second);
 		}
 	}

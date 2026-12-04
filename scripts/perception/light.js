@@ -6,10 +6,10 @@
 // for darkness (the volume that occludes in 3D, documents/source-volumes.js), and no barrier
 // restricting the source's own type may stand between the source and the point, unless the source ignores walls.
 
-import {isWasmReady} from '../crate/loader.js';
-import {planPolygon} from '../documents/source-volumes.js';
-import * as patch from '../foundry/patch.js';
-import {isBlocked} from '../raycast/index.js';
+import * as loaders from '../crate/loader.js';
+import * as sourceVolumes from '../documents/source-volumes.js';
+import * as patches from '../foundry/patch.js';
+import * as raycast from '../raycast/index.js';
 
 const ROUNDING_TOLERANCE = 1e-8;
 
@@ -17,14 +17,16 @@ const ROUNDING_TOLERANCE = 1e-8;
 function isBlockedFromSource(source, point, type) {
 	const origin = {x: source.data.x, y: source.data.y, elevation: source.data.elevation ?? 0};
 	const destination = {x: point.x, y: point.y, elevation: point.elevation ?? origin.elevation};
-	return isBlocked(source.level?.parent ?? canvas.scene, origin, destination, {edgeRestrictionType: type, level: source.level, radius: source.radius, sources: false});
+	return raycast.isBlocked(source.level?.parent ?? canvas.scene, origin, destination, {edgeRestrictionType: type, level: source.level, radius: source.radius, sources: false});
 }
 
 // Each plan polygon's bounding box, so a point well away from a source is turned down without testing its polygon.
 const boundsByPolygon = new WeakMap();
 function isNearPolygon(polygon, x, y, margin) {
 	let bounds = boundsByPolygon.get(polygon);
-	if (!bounds) boundsByPolygon.set(polygon, (bounds = polygon.getBounds()));
+	if (!bounds) {
+		boundsByPolygon.set(polygon, (bounds = polygon.getBounds()));
+	}
 	return x >= bounds.left - margin && x <= bounds.right + margin && y >= bounds.top - margin && y <= bounds.bottom + margin;
 }
 
@@ -32,9 +34,11 @@ function isNearPolygon(polygon, x, y, margin) {
 function isInLightReach(source, point) {
 	if (!(source.data.priority > 0)) {
 		const distanceZ = Math.abs((point.elevation ?? 0) - (source.data.elevation ?? 0)) * canvas.dimensions.distancePixels;
-		if (distanceZ > source.data.radius + ROUNDING_TOLERANCE) return false;
+		if (distanceZ > source.data.radius + ROUNDING_TOLERANCE) {
+			return false;
+		}
 	}
-	const polygon = planPolygon(source);
+	const polygon = sourceVolumes.planPolygon(source);
 	return !!polygon && isNearPolygon(polygon, point.x, point.y, 0) && polygon.contains(point.x, point.y);
 }
 
@@ -45,26 +49,36 @@ function isInDarknessReach(source, point) {
 		const dx = point.x - source.data.x;
 		const dy = point.y - source.data.y;
 		const dz = ((point.elevation ?? 0) - (source.data.elevation ?? 0)) * canvas.dimensions.distancePixels;
-		if (Math.hypot(dx, dy, dz) > radius + 1) return false;
+		if (Math.hypot(dx, dy, dz) > radius + 1) {
+			return false;
+		}
 	}
-	const polygon = planPolygon(source);
-	if (!polygon || !isNearPolygon(polygon, point.x, point.y, 1)) return false;
+	const polygon = sourceVolumes.planPolygon(source);
+	if (!polygon || !isNearPolygon(polygon, point.x, point.y, 1)) {
+		return false;
+	}
 	for (let dx = -1; dx <= 1; dx++) {
-		for (let dy = -1; dy <= 1; dy++) if (polygon.contains(point.x + dx, point.y + dy)) return true;
+		for (let dy = -1; dy <= 1; dy++) {
+			if (polygon.contains(point.x + dx, point.y + dy)) {
+				return true;
+			}
+		}
 	}
 	return false;
 }
 
 export function install() {
 	Hooks.once('init', () => {
-		patch.add('foundry.canvas.sources.PointLightSource.prototype.testPoint', (wrapped, source, point) => {
-			if (!isWasmReady()) return wrapped(point);
-			if (!source.shape || !isInLightReach(source, point)) return false;
+		patches.addWhile(loaders.isWasmReady, 'foundry.canvas.sources.PointLightSource.prototype.testPoint', (wrapped, source, point) => {
+			if (!source.shape || !isInLightReach(source, point)) {
+				return false;
+			}
 			return source.data.walls === false || !isBlockedFromSource(source, point, 'light');
 		});
-		patch.add('foundry.canvas.sources.PointDarknessSource.prototype.testPoint', (wrapped, source, point) => {
-			if (!isWasmReady()) return wrapped(point);
-			if (!source.shape || !isInDarknessReach(source, point)) return false;
+		patches.addWhile(loaders.isWasmReady, 'foundry.canvas.sources.PointDarknessSource.prototype.testPoint', (wrapped, source, point) => {
+			if (!source.shape || !isInDarknessReach(source, point)) {
+				return false;
+			}
 			return source.data.walls === false || !isBlockedFromSource(source, point, 'darkness');
 		});
 	});

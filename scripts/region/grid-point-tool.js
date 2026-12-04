@@ -1,7 +1,7 @@
 // Core hides Draw Grid Spaces on gridless scenes; this works as it does on square and hex grids: each click adds a one-space point (a circle) where it is, a preview point follows the pointer,
 // a double-click finishes and a right-click removes the last point. It runs through core's drawing workflow (preview, adding to a selected region, the hole tool), with the
 // points kept in the interaction data and turned into the preview's shapes.
-import * as patch from '../foundry/patch.js';
+import * as patches from '../foundry/patch.js';
 
 const GRID_POINT_TOOL = 'gridPoint';
 const isGridPointTool = () => game.activeTool === GRID_POINT_TOOL && !!canvas.grid?.isGridless;
@@ -14,26 +14,32 @@ export function install() {
 
 function wrapRegionLayerDrawing() {
 	const regionLayer = 'foundry.canvas.layers.RegionLayer.prototype';
-	patch.add(`${regionLayer}._onClickLeft`, onClickLeft);
-	patch.add(`${regionLayer}._onClickLeft2`, onClickLeft2);
-	patch.add(`${regionLayer}._onDragLeftStart`, onDragLeftStart);
-	patch.add(`${regionLayer}._onDragLeftMove`, onDragLeftMove);
-	patch.add(`${regionLayer}._onDragLeftDrop`, onDragLeftDrop);
-	patch.add(`${regionLayer}._onDragLeftCancel`, onDragLeftCancel);
-	patch.add(`${regionLayer}._updateDragPreview`, updateDragPreview);
+	patches.add(`${regionLayer}._onClickLeft`, onClickLeft);
+	patches.add(`${regionLayer}._onClickLeft2`, onClickLeft2);
+	patches.add(`${regionLayer}._onDragLeftStart`, onDragLeftStart);
+	patches.add(`${regionLayer}._onDragLeftMove`, onDragLeftMove);
+	patches.add(`${regionLayer}._onDragLeftDrop`, onDragLeftDrop);
+	patches.add(`${regionLayer}._onDragLeftCancel`, onDragLeftCancel);
+	patches.add(`${regionLayer}._updateDragPreview`, updateDragPreview);
 }
 
 // The Draw Grid Spaces tool's icon is one space of the scene's grid: a square, a hex, or on gridless scenes a circle. In
 // template mode it is shown, as core shows its own, only when CONFIG.Region.templateModeConfig.shapeTypes has "grid".
 function addGridPointTool(controls) {
 	const tools = controls?.regions?.tools;
-	if (!tools || !canvas?.grid) return;
-	const templateMode = !!canvas.regions?.templateMode;
-	if (!canvas.grid.isGridless) {
-		if (tools.grid) tools.grid.icon = canvas.grid.isHexagonal ? 'fa-solid fa-hexagon' : 'fa-solid fa-square';
+	if (!tools || !canvas?.grid) {
 		return;
 	}
-	if (templateMode && !CONFIG.Region.templateModeConfig.shapeTypes?.includes('grid')) return;
+	const templateMode = !!canvas.regions?.templateMode;
+	if (!canvas.grid.isGridless) {
+		if (tools.grid) {
+			tools.grid.icon = canvas.grid.isHexagonal ? 'fa-solid fa-hexagon' : 'fa-solid fa-square';
+		}
+		return;
+	}
+	if (templateMode && !CONFIG.Region.templateModeConfig.shapeTypes?.includes('grid')) {
+		return;
+	}
 	// as core's shape tools: in template mode a drawing never adds to a selected region, and the toolclip leaves out the
 	// region-only paragraphs
 	tools[GRID_POINT_TOOL] = {
@@ -75,7 +81,9 @@ function onClickLeft(wrapped, layer, event) {
 	if (interaction.gridPoints) {
 		const lastFixed = lastFixedPoint(interaction);
 		const {destination} = interaction;
-		if (!lastFixed || lastFixed.x !== destination.x || lastFixed.y !== destination.y) addPoint(layer, event, destination);
+		if (!lastFixed || lastFixed.x !== destination.x || lastFixed.y !== destination.y) {
+			addPoint(layer, event, destination);
+		}
 		return;
 	}
 	// start drawing at once, as core does for Draw Grid
@@ -95,7 +103,9 @@ function onClickLeft2(wrapped, layer, event) {
 }
 
 function onDragLeftStart(wrapped, layer, event) {
-	if (!isGridPointTool()) return wrapped(event);
+	if (!isGridPointTool()) {
+		return wrapped(event);
+	}
 	const interaction = event.interactionData;
 	const {x, y} = interaction.origin;
 	// the first point, and the point that follows the pointer
@@ -113,7 +123,9 @@ function onDragLeftStart(wrapped, layer, event) {
 // The preview point follows the pointer; only clicks add points, as with grid spaces.
 function onDragLeftMove(wrapped, layer, event) {
 	const interaction = event.interactionData;
-	if (!interaction.gridPoints) return wrapped(event);
+	if (!interaction.gridPoints) {
+		return wrapped(event);
+	}
 	const {destination} = interaction;
 	interaction.gridPoints.splice(-1, 1, {x: destination.x, y: destination.y});
 	layer._updateDragPreview(event);
@@ -121,7 +133,9 @@ function onDragLeftMove(wrapped, layer, event) {
 
 function onDragLeftDrop(wrapped, layer, event) {
 	const interaction = event.interactionData;
-	if (!interaction.gridPoints) return wrapped(event);
+	if (!interaction.gridPoints) {
+		return wrapped(event);
+	}
 	if (!interaction.cancelled) {
 		event.preventDefault();
 		return;
@@ -146,7 +160,9 @@ function onDragLeftCancel(wrapped, layer, event) {
 // The region being added to (if any) keeps its shapes; the points go after them.
 function updateDragPreview(wrapped, layer, event) {
 	const interaction = event.interactionData;
-	if (!interaction.gridPoints) return wrapped(event);
+	if (!interaction.gridPoints) {
+		return wrapped(event);
+	}
 	const shapes = interaction.preview._original?.document.toObject().shapes ?? [];
 	shapes.push(...pointShapes(interaction));
 	interaction.preview.document.updateSource({shapes});

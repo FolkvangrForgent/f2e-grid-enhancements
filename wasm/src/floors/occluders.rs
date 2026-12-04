@@ -52,11 +52,7 @@ impl Occluder {
 		for &[x, y] in &points {
 			plan_bounds = Box2 { min_x: plan_bounds.min_x.min(x), min_y: plan_bounds.min_y.min(y), max_x: plan_bounds.max_x.max(x), max_y: plan_bounds.max_y.max(y) };
 		}
-		let base = if is_unbounded {
-			prism(&plan_bounds, center[2] - UNBOUNDED_HEIGHT, center[2] + UNBOUNDED_HEIGHT)
-		} else {
-			ellipsoid(center, radius_xy, radius_z * pixels_per_unit)
-		};
+		let base = if is_unbounded { prism(&plan_bounds, center[2] - UNBOUNDED_HEIGHT, center[2] + UNBOUNDED_HEIGHT) } else { ellipsoid(center, radius_xy, radius_z * pixels_per_unit) };
 		let pieces = pieces(base, center, if is_unbounded { f64::INFINITY } else { radius_xy }, &points);
 		(!pieces.is_empty()).then_some(Occluder { pieces, plan_bounds })
 	}

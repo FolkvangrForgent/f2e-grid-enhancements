@@ -9,8 +9,12 @@ export function regionOutlines(region) {
 	const outlines = [];
 	const collect = node => {
 		const points = node.polygon?.points;
-		if (points?.length >= 6) outlines.push({points, isHole: node.isHole});
-		for (const child of node.children) collect(child);
+		if (points?.length >= 6) {
+			outlines.push({points, isHole: node.isHole});
+		}
+		for (const child of node.children) {
+			collect(child);
+		}
 	};
 	collect(region.polygonTree);
 	return outlines;
@@ -19,7 +23,9 @@ export function regionOutlines(region) {
 // A hole's normals point into it, which is out of its region. Null without area.
 export function polygonToEdges(points, isHole = false) {
 	const vertexCount = points.length >> 1;
-	if (vertexCount < 3) return null;
+	if (vertexCount < 3) {
+		return null;
+	}
 	const edges = new Float64Array(vertexCount * EDGE_STRIDE);
 	let edgeCount = 0;
 	let doubleArea = 0;
@@ -31,7 +37,9 @@ export function polygonToEdges(points, isHole = false) {
 		const endY = points[2 * nextVertex + 1];
 		doubleArea += startX * endY - endX * startY;
 		const length = Math.hypot(endX - startX, endY - startY);
-		if (!length) continue;
+		if (!length) {
+			continue;
+		}
 		// flipped below if the right-hand normal points inward
 		const offset = edgeCount++ * EDGE_STRIDE;
 		edges[offset] = startX;
@@ -41,7 +49,9 @@ export function polygonToEdges(points, isHole = false) {
 		edges[offset + EDGE_NORMAL_X] = (endY - startY) / length;
 		edges[offset + EDGE_NORMAL_Y] = (startX - endX) / length;
 	}
-	if (!doubleArea) return null;
+	if (!doubleArea) {
+		return null;
+	}
 	if (doubleArea < 0 !== isHole) {
 		for (let offset = 0; offset < edgeCount * EDGE_STRIDE; offset += EDGE_STRIDE) {
 			edges[offset + EDGE_NORMAL_X] *= -1;
@@ -85,7 +95,9 @@ export function clipToHalfPlane(points, alpha, beta, gamma) {
 		const nextY = points[((index + 1) % vertexCount) * 2 + 1];
 		const side = alpha * x + beta * y + gamma;
 		const nextSide = alpha * nextX + beta * nextY + gamma;
-		if (side <= 0) kept.push(x, y);
+		if (side <= 0) {
+			kept.push(x, y);
+		}
 		if (side < 0 !== nextSide < 0 && side !== 0 && nextSide !== 0) {
 			const t = side / (side - nextSide);
 			kept.push(x + (nextX - x) * t, y + (nextY - y) * t);

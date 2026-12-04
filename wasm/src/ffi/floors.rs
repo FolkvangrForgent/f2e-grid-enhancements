@@ -8,7 +8,7 @@ use crate::geometry::intersection_shapes;
 use crate::reader::Reader;
 
 /// The gather query, laid out as flat f64s: slot, sourceX, sourceY, sourceElevation, type index, radius, externalRadius,
-/// useThreshold, box minX, minY, maxX, maxY, attenuation multiplier, base elevation, the top of the source's level, active level
+/// useThreshold, box minX, minY, maxX, maxY, attenuation multiplier, base elevation, the bottom and top of the source's level, active level
 /// count (-1 for every level) then each index, scene level count then each: bottom, top, drawn (0 / 1), the source's priority, its sphere reach (pixels; infinite for none).
 fn read_gather_query(reader: &mut Reader) -> (usize, GatherQuery) {
 	let slot = reader.whole_number();
@@ -20,13 +20,34 @@ fn read_gather_query(reader: &mut Reader) -> (usize, GatherQuery) {
 	let (min_x, min_y, max_x, max_y) = (reader.next(), reader.next(), reader.next(), reader.next());
 	let attenuation_multiplier = reader.next();
 	let base_elevation = reader.next();
+	let level_bottom = reader.next();
 	let level_top = reader.next();
 	let requested_levels = reader.optional_indices();
 	let level_count = reader.count();
 	let scene_levels = (0..level_count).map(|_| SceneLevel { bottom: reader.next(), top: reader.next(), is_drawn: reader.flag() }).collect();
 	let priority = reader.next();
 	let sphere_reach = reader.next();
-	let query = GatherQuery { sx, sy, sz, type_index, radius, external_radius, use_threshold, min_x, min_y, max_x, max_y, attenuation_multiplier, base_elevation, level_top, requested_levels, scene_levels, priority, sphere_reach };
+	let query = GatherQuery {
+		sx,
+		sy,
+		sz,
+		type_index,
+		radius,
+		external_radius,
+		use_threshold,
+		min_x,
+		min_y,
+		max_x,
+		max_y,
+		attenuation_multiplier,
+		base_elevation,
+		level_bottom,
+		level_top,
+		requested_levels,
+		scene_levels,
+		priority,
+		sphere_reach,
+	};
 	(slot, query)
 }
 

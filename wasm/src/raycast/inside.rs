@@ -78,5 +78,4 @@ impl Query<'_> {
 			self.add_inside_hit(HitKind::Token, token.document, scene.volumes.len() + index);
 		}
 	}
-
 }

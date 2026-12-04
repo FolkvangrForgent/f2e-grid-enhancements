@@ -41,13 +41,7 @@ pub fn surface_exposure(data: &[f64]) -> Vec<Vec<Path>> {
 	let outline_point_count = reader.count();
 	let outline = reader.take(outline_point_count * 2).to_vec();
 	let boundary_shapes = reader.paths();
-	let surfaces: Vec<Surface> = (0..reader.count())
-		.map(|_| Surface {
-			elevation: reader.next(),
-			paths: reader.paths(),
-			occluders: reader.paths(),
-		})
-		.collect();
+	let surfaces: Vec<Surface> = (0..reader.count()).map(|_| Surface { elevation: reader.next(), paths: reader.paths(), occluders: reader.paths() }).collect();
 	if outline.len() < 6 || !(threshold > 0.0) {
 		return Vec::new();
 	}
@@ -385,7 +379,8 @@ mod tests {
 		let source = (0.0, 0.0, 30.0);
 		let apart = surface_exposure(&encode(source, 5.0, &outline, &[], &[(10.0, vec![rectangle(100.0, -50.0, 200.0, 50.0)], vec![]), (20.0, vec![rectangle(-200.0, -50.0, -100.0, 50.0)], vec![])]));
 		assert_eq!(apart.len(), 2);
-		let overlapping = surface_exposure(&encode(source, 5.0, &outline, &[], &[(10.0, vec![rectangle(100.0, -50.0, 200.0, 50.0)], vec![]), (20.0, vec![rectangle(150.0, -50.0, 250.0, 50.0)], vec![])]));
+		let overlapping =
+			surface_exposure(&encode(source, 5.0, &outline, &[], &[(10.0, vec![rectangle(100.0, -50.0, 200.0, 50.0)], vec![]), (20.0, vec![rectangle(150.0, -50.0, 250.0, 50.0)], vec![])]));
 		assert_eq!(overlapping.len(), 1);
 		assert!((area(&overlapping) - 150.0 * 100.0).abs() < 1.0);
 	}

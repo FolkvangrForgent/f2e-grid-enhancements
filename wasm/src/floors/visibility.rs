@@ -62,7 +62,22 @@ pub struct Polygons {
 pub fn visibility_polygons(x: f64, y: f64, normal: &[f64], limited: &[f64], attenuated: &[f64], bounds: &Box2) -> Polygons {
 	let mut all: Vec<f64> = normal.to_vec();
 	all.extend_from_slice(&[
-		bounds.min_x, bounds.min_y, bounds.max_x, bounds.min_y, bounds.max_x, bounds.min_y, bounds.max_x, bounds.max_y, bounds.max_x, bounds.max_y, bounds.min_x, bounds.max_y, bounds.min_x, bounds.max_y, bounds.min_x, bounds.min_y,
+		bounds.min_x,
+		bounds.min_y,
+		bounds.max_x,
+		bounds.min_y,
+		bounds.max_x,
+		bounds.min_y,
+		bounds.max_x,
+		bounds.max_y,
+		bounds.max_x,
+		bounds.max_y,
+		bounds.min_x,
+		bounds.max_y,
+		bounds.min_x,
+		bounds.max_y,
+		bounds.min_x,
+		bounds.min_y,
 	]);
 	let blocking_count = all.len() / 4;
 	all.extend_from_slice(limited);
@@ -79,7 +94,13 @@ pub fn visibility_polygons(x: f64, y: f64, normal: &[f64], limited: &[f64], atte
 	// angle buckets
 	let count = segment_count.clamp(16, 4096);
 	let bucket_of = |angle: f64| {
-		let wrapped = if angle < -PI { angle + TAU } else if angle >= PI { angle - TAU } else { angle };
+		let wrapped = if angle < -PI {
+			angle + TAU
+		} else if angle >= PI {
+			angle - TAU
+		} else {
+			angle
+		};
 		(((wrapped + PI) / TAU * count as f64).floor() as isize).clamp(0, count as isize - 1) as usize
 	};
 	let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); count];

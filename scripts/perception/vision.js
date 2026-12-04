@@ -1,24 +1,39 @@
-import {isWasmReady} from '../crate/loader.js';
-import {levelConnectedIdentifiers} from '../documents/levels.js';
-import * as patch from '../foundry/patch.js';
-import * as setting from '../foundry/setting.js';
-import {firstBlock} from '../raycast/index.js';
-import {boundaryCollision, edgeTypeInclusion} from './collision.js';
+import * as loaders from '../crate/loader.js';
+import * as levelDocuments from '../documents/levels.js';
+import * as patches from '../foundry/patch.js';
+import * as raycast from '../raycast/index.js';
+import * as barrierRedraw from './barrier-redraw.js';
+import * as collision from './collision.js';
+import * as mode from './mode.js';
 
-function reinitializeVisionOnConnectedLevelWallChanges() {
-	// Core only re-initializes vision when a wall changes on the viewed level; on a level that is merely visible it only
-	// refreshes. Vision here includes walls from connected levels, so re-initialize it for those too.
-	patch.add('CONFIG.Wall.documentClass.prototype._onEdgeChange', (wrapped, wall, level, newEdge, priorEdge, changedTypes) => {
-		const result = wrapped(level, newEdge, priorEdge, changedTypes);
-		if (setting.get('general.visualization.realistic-perception') && changedTypes.has('sight') && level.isVisible && !level.isView) canvas.perception.update({initializeVision: true});
+function reinitializeSourcesOnWallChanges() {
+	// In 3D mode only the sources whose shapes reach the wall are initialized again, on the viewed level and those visible from
+	// it (core initializes every one, and vision only for the viewed level's walls, while vision here includes walls from
+	// connected levels). Otherwise core's, with vision initialized for connected levels' walls too.
+	patches.add('CONFIG.Wall.documentClass.prototype._onEdgeChange', (wrapped, wall, level, newEdge, priorEdge, changedTypes) => {
+		if (!mode.isActive()) {
+			const result = wrapped(level, newEdge, priorEdge, changedTypes);
+			if (mode.isOn() && changedTypes.has('sight') && level.isVisible && !level.isView) {
+				canvas.perception.update({initializeVision: true});
+			}
+			return result;
+		}
+		const result = barrierRedraw.withoutInitializingEverySource(() => wrapped(level, newEdge, priorEdge, changedTypes));
+		if (level.isView || level.isVisible) {
+			const rectangles = [newEdge, priorEdge].filter(Boolean).map(barrierRedraw.edgeBounds);
+			barrierRedraw.redrawSourcesNear(rectangles, {
+				lighting: changedTypes.has('light') || changedTypes.has('darkness'),
+				vision: changedTypes.has('sight'),
+				sounds: changedTypes.has('sound')
+			});
+		}
 		return result;
 	});
 }
 
 // While a token's drag preview has vision, the real token's vision is hidden so only the preview's shows.
 function hideRealVisionDuringDragPreview() {
-	patch.add('foundry.canvas.groups.CanvasVisibility.prototype.refreshVisibility', (wrapped, visibility, ...args) => {
-		if (!setting.get('general.visualization.realistic-perception')) return wrapped(...args);
+	patches.addWhile(mode.isOn, 'foundry.canvas.groups.CanvasVisibility.prototype.refreshVisibility', (wrapped, visibility, ...args) => {
 		const hiddenRealSources = [];
 		if (canvas.effects.visionSources) {
 			for (const visionSource of canvas.effects.visionSources) {
@@ -47,8 +62,7 @@ function detectThroughRaycast() {
 	// instead, so wall heights, levels, region surfaces and darkness sources count all along the ray, as for sound and
 	// auras. Every core configuration is handled: one-way walls by edgeDirectionMode (pf2e's hearing uses REVERSED),
 	// thresholds by useThreshold, and walls and darkness sources by edgeTypes and priority.
-	patch.add('foundry.canvas.perception.DetectionMode._testCollision', (wrapped, DetectionMode, visionSource, test, configOrLos = {}) => {
-		if (!isWasmReady()) return wrapped(visionSource, test, configOrLos);
+	patches.addWhile(loaders.isWasmReady, 'foundry.canvas.perception.DetectionMode._testCollision', (wrapped, DetectionMode, visionSource, test, configOrLos = {}) => {
 		const los = configOrLos instanceof foundry.canvas.geometry.PointSourcePolygon ? configOrLos : null;
 		const config = los?.config ?? configOrLos;
 		const {origin, level} = visionSource;
@@ -60,24 +74,32 @@ function detectThroughRaycast() {
 			const dx = destination.x - origin.x;
 			const dy = destination.y - origin.y;
 			if (dx * dx + dy * dy > externalRadius * externalRadius) {
-				if (angle <= 0) return true;
+				if (angle <= 0) {
+					return true;
+				}
 				const fieldStart = rotation + 90 - angle / 2;
 				const pointAngle = Math.toDegrees(Math.atan2(dy, dx));
-				if ((((pointAngle - fieldStart) % 360) + 360) % 360 > angle) return true;
+				if ((((pointAngle - fieldStart) % 360) + 360) % 360 > angle) {
+					return true;
+				}
 			}
 		}
 		// the viewer's level, the levels it sees, and the target's level
-		const activeLevels = levelConnectedIdentifiers(level, true);
-		if (activeLevels && test.level) activeLevels.push(test.level.id);
+		const activeLevels = levelDocuments.levelConnectedIdentifiers(level, true);
+		if (activeLevels && test.level) {
+			activeLevels.push(test.level.id);
+		}
 		const type = config.type ?? visionSource.constructor.sourceType;
 		const scene = level?.parent ?? canvas.scene;
 		// the scene's boundaries, which core's LOS polygon and backend collision include
-		if (boundaryCollision(scene, origin, destination, {type, edgeTypes: config.edgeTypes})) return true;
+		if (collision.boundaryCollision(scene, origin, destination, {type, edgeTypes: config.edgeTypes})) {
+			return true;
+		}
 		// core sets the polygon's priority from the source (DetectionMode.#testCollision); source edges below it don't count
 		const priority = config.priority ?? visionSource.priority ?? 0;
-		const wallInclusion = edgeTypeInclusion(config.edgeTypes?.wall, -Infinity);
-		const sourceInclusion = edgeTypeInclusion(config.edgeTypes?.source, priority);
-		const blocker = firstBlock(scene, origin, destination, {
+		const wallInclusion = collision.edgeTypeInclusion(config.edgeTypes?.wall, -Infinity);
+		const sourceInclusion = collision.edgeTypeInclusion(config.edgeTypes?.source, priority);
+		const blocker = raycast.firstBlock(scene, origin, destination, {
 			edgeRestrictionType: type,
 			edgeDirectionMode: config.edgeDirectionMode ?? CONST.EDGE_DIRECTION_MODES.NORMAL,
 			activeLevels,
@@ -94,7 +116,7 @@ function detectThroughRaycast() {
 
 export function install() {
 	Hooks.once('init', () => {
-		reinitializeVisionOnConnectedLevelWallChanges();
+		reinitializeSourcesOnWallChanges();
 		hideRealVisionDuringDragPreview();
 		// not tied to the visualization setting, like sound
 		detectThroughRaycast();

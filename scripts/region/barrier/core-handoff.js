@@ -13,17 +13,17 @@
 //   whatever the setting, with one-way and threshold rules core's surfaces do not have. Barriers neither occlude, expose
 //   nor cull.
 
-import {isDefineBarrier, placedElevations, regionBarriers, regionRoof} from '../../documents/barriers.js';
-import {listenToBarrierRegions, listenToDocuments} from '../../documents/document-changes.js';
-import {sceneOf} from '../../documents/levels.js';
-import * as log from '../../foundry/log.js';
-import * as patch from '../../foundry/patch.js';
-import * as setting from '../../foundry/setting.js';
-import {EDGE_END_X, EDGE_END_Y, EDGE_NORMAL_X, EDGE_NORMAL_Y, EDGE_STRIDE, polygonToEdges, regionOutlines} from '../../geometry/edges.js';
+import * as barrierDocuments from '../../documents/barriers.js';
+import * as documentChanges from '../../documents/document-changes.js';
+import * as levelDocuments from '../../documents/levels.js';
+import * as logs from '../../foundry/log.js';
+import * as patches from '../../foundry/patch.js';
+import * as edgeGeometry from '../../geometry/edges.js';
+import * as mode from '../../perception/mode.js';
 
 const EDGE_ID_PREFIX = 'f2eBarrier';
 const TYPES_HANDED_TO_CORE_SURFACES = ['light', 'darkness', 'sight', 'sound'];
-const isHandedToCore = () => !setting.get('general.visualization.realistic-perception');
+const isHandedToCore = () => !mode.isOn();
 
 const edgeIdsByScene = new WeakMap();
 const surfacesByScene = new WeakMap();
@@ -31,7 +31,9 @@ const surfacesByScene = new WeakMap();
 // As Edge#orientPoint gives it.
 function sideOfEdge(ax, ay, bx, by, x, y) {
 	const orientation = foundry.utils.orient2dFast({x: ax, y: ay}, {x: bx, y: by}, {x, y});
-	if (orientation === 0) return CONST.EDGE_DIRECTIONS.BOTH;
+	if (orientation === 0) {
+		return CONST.EDGE_DIRECTIONS.BOTH;
+	}
 	return orientation < 0 ? CONST.EDGE_DIRECTIONS.LEFT : CONST.EDGE_DIRECTIONS.RIGHT;
 }
 
@@ -43,18 +45,20 @@ function barrierEdges(region, barrier) {
 	const threshold = {light: thresholds.light ?? 0, darkness: thresholds.darkness ?? 0, sight: thresholds.sight ?? 0, sound: thresholds.sound ?? 0, attenuation};
 	const edges = [];
 	let outlineIndex = 0;
-	for (const {points, isHole} of regionOutlines(region)) {
-		const outline = polygonToEdges(points, isHole);
+	for (const {points, isHole} of edgeGeometry.regionOutlines(region)) {
+		const outline = edgeGeometry.polygonToEdges(points, isHole);
 		outlineIndex++;
-		if (!outline) continue;
-		for (let offset = 0; offset < outline.length; offset += EDGE_STRIDE) {
-			const [ax, ay, bx, by] = [outline[offset], outline[offset + 1], outline[offset + EDGE_END_X], outline[offset + EDGE_END_Y]];
+		if (!outline) {
+			continue;
+		}
+		for (let offset = 0; offset < outline.length; offset += edgeGeometry.EDGE_STRIDE) {
+			const [ax, ay, bx, by] = [outline[offset], outline[offset + 1], outline[offset + edgeGeometry.EDGE_END_X], outline[offset + edgeGeometry.EDGE_END_Y]];
 			let edgeDirection = CONST.EDGE_DIRECTIONS.BOTH;
 			if (direction !== 'both') {
 				// a point a pixel outside the edge's middle, or inside for "in"
 				const normalSign = direction === 'in' ? -1 : 1;
-				const x = (ax + bx) / 2 + normalSign * outline[offset + EDGE_NORMAL_X];
-				const y = (ay + by) / 2 + normalSign * outline[offset + EDGE_NORMAL_Y];
+				const x = (ax + bx) / 2 + normalSign * outline[offset + edgeGeometry.EDGE_NORMAL_X];
+				const y = (ay + by) / 2 + normalSign * outline[offset + edgeGeometry.EDGE_NORMAL_Y];
 				edgeDirection = sideOfEdge(ax, ay, bx, by, x, y);
 			}
 			edges.push(
@@ -62,7 +66,7 @@ function barrierEdges(region, barrier) {
 					{x: ax, y: ay},
 					{x: bx, y: by},
 					{
-						id: `${EDGE_ID_PREFIX}.${barrier.behavior.id}.${outlineIndex}.${offset / EDGE_STRIDE}`,
+						id: `${EDGE_ID_PREFIX}.${barrier.behavior.id}.${outlineIndex}.${offset / edgeGeometry.EDGE_STRIDE}`,
 						object: barrier.behavior,
 						type: 'wall',
 						direction: edgeDirection,
@@ -81,12 +85,20 @@ function sceneBarrierEdgesWithLevels(scene) {
 	for (const region of scene.regions) {
 		const {bottom, top} = region.elevation;
 		// a flat region has no sides
-		if (!((top ?? Infinity) > (bottom ?? -Infinity))) continue;
-		for (const barrier of regionBarriers(region, scene.dimensions.distancePixels)) {
-			if (!barrier.sides || !Object.values(barrier.senses).some(Boolean)) continue;
+		if (!((top ?? Infinity) > (bottom ?? -Infinity))) {
+			continue;
+		}
+		for (const barrier of barrierDocuments.regionBarriers(region, scene.dimensions.distancePixels)) {
+			if (!barrier.sides || !Object.values(barrier.senses).some(Boolean)) {
+				continue;
+			}
 			const levels = scene.levels.filter(level => region.includedInLevel(level));
-			if (!levels.length) continue;
-			for (const edge of barrierEdges(region, barrier)) edgesWithLevels.push({edge, levels});
+			if (!levels.length) {
+				continue;
+			}
+			for (const edge of barrierEdges(region, barrier)) {
+				edgesWithLevels.push({edge, levels});
+			}
 		}
 	}
 	return edgesWithLevels;
@@ -94,15 +106,21 @@ function sceneBarrierEdgesWithLevels(scene) {
 
 // None while the setting is on. Returns whether any were removed or added.
 function replaceSceneBarrierEdges(scene) {
-	if (!scene.initializedEdges) return false;
+	if (!scene.initializedEdges) {
+		return false;
+	}
 	let changed = false;
 	for (const id of edgeIdsByScene.get(scene) ?? []) {
-		for (const level of scene.levels) changed = level.edges.delete(id) || changed;
+		for (const level of scene.levels) {
+			changed = level.edges.delete(id) || changed;
+		}
 	}
 	const addedIds = [];
 	if (isHandedToCore()) {
 		for (const {edge, levels} of sceneBarrierEdgesWithLevels(scene)) {
-			for (const level of levels) level.edges.set(edge.id, edge);
+			for (const level of levels) {
+				level.edges.set(edge.id, edge);
+			}
 			addedIds.push(edge.id);
 		}
 	}
@@ -118,13 +136,17 @@ function sceneBarrierSurfaces(scene) {
 		const {top} = region.elevation;
 		const surfacesByElevation = new Map();
 		// core's surfaces are flat: a roofed top is not handed over (the raycast still decides movement, vision and sound by it)
-		const roof = regionRoof(region);
+		const roof = barrierDocuments.regionRoof(region);
 		const isSloped = elevation => !!roof && elevation === top;
-		for (const barrier of regionBarriers(region, scene.dimensions.distancePixels)) {
+		for (const barrier of barrierDocuments.regionBarriers(region, scene.dimensions.distancePixels)) {
 			const restricted = TYPES_HANDED_TO_CORE_SURFACES.filter(type => barrier.senses[type] >= NORMAL);
-			if (!restricted.length) continue;
-			for (const elevation of placedElevations(region, barrier.bottom, barrier.top)) {
-				if (!Number.isFinite(elevation) || isSloped(elevation)) continue;
+			if (!restricted.length) {
+				continue;
+			}
+			for (const elevation of barrierDocuments.placedElevations(region, barrier.bottom, barrier.top)) {
+				if (!Number.isFinite(elevation) || isSloped(elevation)) {
+					continue;
+				}
 				let surface = surfacesByElevation.get(elevation);
 				if (!surface) {
 					surface = {
@@ -142,7 +164,9 @@ function sceneBarrierSurfaces(scene) {
 					};
 					surfacesByElevation.set(elevation, surface);
 				}
-				for (const type of restricted) surface[type] = true;
+				for (const type of restricted) {
+					surface[type] = true;
+				}
 			}
 		}
 		surfaces.push(...surfacesByElevation.values());
@@ -152,11 +176,21 @@ function sceneBarrierSurfaces(scene) {
 
 // As core filters its own.
 function surfaceMatches(surface, {type, level, occlusion, exposure, culling}) {
-	if (level !== undefined && !surface.region.includedInLevel(level)) return false;
-	if (type !== undefined && !surface[type]) return false;
-	if (occlusion !== undefined && surface.occlusion !== occlusion) return false;
-	if (exposure !== undefined && surface.exposure !== exposure) return false;
-	if (culling !== undefined && surface.culling !== culling) return false;
+	if (level !== undefined && !surface.region.includedInLevel(level)) {
+		return false;
+	}
+	if (type !== undefined && !surface[type]) {
+		return false;
+	}
+	if (occlusion !== undefined && surface.occlusion !== occlusion) {
+		return false;
+	}
+	if (exposure !== undefined && surface.exposure !== exposure) {
+		return false;
+	}
+	if (culling !== undefined && surface.culling !== culling) {
+		return false;
+	}
 	return true;
 }
 
@@ -165,24 +199,33 @@ function mergeSortedByElevation(first, second) {
 	let firstIndex = 0;
 	let secondIndex = 0;
 	while (firstIndex < first.length || secondIndex < second.length) {
-		if (secondIndex >= second.length || (firstIndex < first.length && first[firstIndex].elevation <= second[secondIndex].elevation)) merged.push(first[firstIndex++]);
-		else merged.push(second[secondIndex++]);
+		if (secondIndex >= second.length || (firstIndex < first.length && first[firstIndex].elevation <= second[secondIndex].elevation)) {
+			merged.push(first[firstIndex++]);
+		} else {
+			merged.push(second[secondIndex++]);
+		}
 	}
 	return merged;
 }
 
 function barrierSurfacesCache(scene) {
 	let cache = surfacesByScene.get(scene);
-	if (!cache) surfacesByScene.set(scene, (cache = {surfaces: sceneBarrierSurfaces(scene), results: new Map()}));
+	if (!cache) {
+		surfacesByScene.set(scene, (cache = {surfaces: sceneBarrierSurfaces(scene), results: new Map()}));
+	}
 	return cache;
 }
 
 function addBarrierSurfacesToCoreSurfaces() {
-	patch.add('foundry.documents.Scene.prototype.getSurfaces', (wrapped, scene, options = {}) => {
+	patches.add('foundry.documents.Scene.prototype.getSurfaces', (wrapped, scene, options = {}) => {
 		const coreSurfaces = wrapped(options);
-		if (!isHandedToCore()) return coreSurfaces;
+		if (!isHandedToCore()) {
+			return coreSurfaces;
+		}
 		const cache = barrierSurfacesCache(scene);
-		if (!cache.surfaces.length) return coreSurfaces;
+		if (!cache.surfaces.length) {
+			return coreSurfaces;
+		}
 		const {type, level, occlusion, exposure, culling} = options;
 		const filterKey = `${type || ''},${!level || typeof level === 'string' ? level || '' : level.id},${occlusion},${exposure},${culling}`;
 		let result = cache.results.get(filterKey);
@@ -194,7 +237,7 @@ function addBarrierSurfacesToCoreSurfaces() {
 		}
 		return result.surfaces;
 	});
-	patch.add('foundry.documents.Scene.prototype._invalidateSurfaces', (wrapped, scene, ...args) => {
+	patches.add('foundry.documents.Scene.prototype._invalidateSurfaces', (wrapped, scene, ...args) => {
 		surfacesByScene.delete(scene);
 		return wrapped(...args);
 	});
@@ -206,20 +249,28 @@ const handedSurfaceCountsByScene = new WeakMap();
 // Edges exist only once core has set up the scene's edges. Region shape constraints follow edge changes, as they do for walls
 // (Wall#_onEdgeChange).
 function handBarriersToCore(scene, {refresh = true} = {}) {
-	if (!scene) return;
+	if (!scene) {
+		return;
+	}
 	scene._invalidateSurfaces();
 	const edgesChanged = replaceSceneBarrierEdges(scene);
 	const hadSurfaces = (handedSurfaceCountsByScene.get(scene) ?? 0) > 0;
 	const surfaceCount = isHandedToCore() ? barrierSurfacesCache(scene).surfaces.length : 0;
 	handedSurfaceCountsByScene.set(scene, surfaceCount);
-	if (!refresh) return;
+	if (!refresh) {
+		return;
+	}
 	if (edgesChanged) {
-		for (const level of scene.levels) level.updateRegionShapeConstraints();
+		for (const level of scene.levels) {
+			level.updateRegionShapeConstraints();
+		}
 		// for what else measures against edges (system/f2e/: the system's measured areas)
 		Hooks.callAll('f2eGridEnhancements.barrierEdgesChanged', scene);
 	}
-	if (!(edgesChanged || hadSurfaces || surfaceCount) || !canvas?.ready || scene !== canvas.scene) return;
-	canvas.perception.update({initializeVision: true, initializeLighting: true, initializeSounds: true, refreshVision: true, refreshLighting: true, refreshSounds: true});
+	if (!(edgesChanged || hadSurfaces || surfaceCount) || !canvas?.ready || scene !== canvas.scene) {
+		return;
+	}
+	mode.reinitializeSources();
 	canvas.tokens.recalculatePlannedMovementPaths();
 }
 
@@ -233,12 +284,14 @@ const handPendingScenesToCore = foundry.utils.debounce(() => {
 		try {
 			handBarriersToCore(scene);
 		} catch (error) {
-			log.error(`could not hand barriers to core for scene ${scene.id}`, error);
+			logs.error(`could not hand barriers to core for scene ${scene.id}`, error);
 		}
 	}
 }, 0);
 const queueScene = scene => {
-	if (!scene) return;
+	if (!scene) {
+		return;
+	}
 	pendingScenes.add(scene);
 	handPendingScenesToCore();
 };
@@ -246,16 +299,20 @@ const queueScene = scene => {
 function resyncOnChanges() {
 	// core clears every level's edges and adds its own back; ours go back too
 	Hooks.on('initializeEdges', scene => handBarriersToCore(scene, {refresh: false}));
-	listenToBarrierRegions(isDefineBarrier, region => queueScene(sceneOf(region)));
+	documentChanges.listenToBarrierRegions(barrierDocuments.isDefineBarrier, region => queueScene(levelDocuments.sceneOf(region)));
 	// a grid change moves grid-shaped outlines and changes the pixels a threshold's distance is, without core resetting edges
-	listenToDocuments(({documentName, scene, changes}) => {
-		if (documentName === 'Scene' && 'grid' in changes) queueScene(scene);
+	documentChanges.listenToDocuments(({documentName, scene, changes}) => {
+		if (documentName === 'Scene' && 'grid' in changes) {
+			queueScene(scene);
+		}
 	});
 }
 
 // When the visualizer setting changes: every scene, since core sets up a scene's edges only once and does not redo them on returning to it.
 function syncAllScenes() {
-	for (const scene of game.scenes) queueScene(scene);
+	for (const scene of game.scenes) {
+		queueScene(scene);
+	}
 }
 
 export function install() {
@@ -263,5 +320,5 @@ export function install() {
 		addBarrierSurfacesToCoreSurfaces();
 		resyncOnChanges();
 	});
-	setting.listen('general.visualization.realistic-perception', syncAllScenes);
+	mode.onChange(syncAllScenes);
 }

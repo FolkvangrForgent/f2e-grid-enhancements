@@ -1,6 +1,6 @@
-import * as patch from '../../foundry/patch.js';
-import {signedArea, withWinding} from '../../geometry/clipper.js';
-import {distanceToSegment} from '../../geometry/edges.js';
+import * as patches from '../../foundry/patch.js';
+import * as clippers from '../../geometry/clipper.js';
+import * as edgeGeometry from '../../geometry/edges.js';
 
 // A shape is a PIXI.Polygon (its main outline) with `holes` (PIXI.Polygon[]) and `islands` (further outlines, each with its own
 // `holes`).
@@ -23,7 +23,7 @@ export function distanceToOutline(flatPath, x, y) {
 	let nearest = Infinity;
 	for (let index = 0; index < flatPath.length; index += 2) {
 		const next = (index + 2) % flatPath.length;
-		nearest = Math.min(nearest, distanceToSegment(x, y, flatPath[index], flatPath[index + 1], flatPath[next], flatPath[next + 1]));
+		nearest = Math.min(nearest, edgeGeometry.distanceToSegment(x, y, flatPath[index], flatPath[index + 1], flatPath[next], flatPath[next + 1]));
 	}
 	return nearest;
 }
@@ -45,7 +45,7 @@ export function perimeter(flatPath) {
 export const inPiece = (piece, isInShape) => isInShape(piece) && !piece.holes?.some(isInShape);
 // Holes get the opposite winding.
 export const shapePaths = (shape, outlineWinding = 1) =>
-	[shape, ...(shape.islands ?? [])].flatMap(piece => [withWinding(piece.points, outlineWinding), ...(piece.holes ?? []).map(hole => withWinding(hole.points, -outlineWinding))]);
+	[shape, ...(shape.islands ?? [])].flatMap(piece => [clippers.withWinding(piece.points, outlineWinding), ...(piece.holes ?? []).map(hole => clippers.withWinding(hole.points, -outlineWinding))]);
 
 // No pieces empties the polygon.
 export function setPieces(polygon, pieces) {
@@ -59,14 +59,18 @@ export function setPieces(polygon, pieces) {
 
 export function drawMasksWithHolesAndIslands() {
 	for (const path of ['PIXI.LegacyGraphics', 'PIXI.Graphics']) {
-		patch.add(`${path}.prototype.drawShape`, (wrapped, graphics, shape, ...args) => {
+		patches.add(`${path}.prototype.drawShape`, (wrapped, graphics, shape, ...args) => {
 			const result = wrapped(shape, ...args);
 			if (shape?.holes?.length) {
 				graphics.beginHole();
-				for (const hole of shape.holes) graphics.drawShape(hole);
+				for (const hole of shape.holes) {
+					graphics.drawShape(hole);
+				}
 				graphics.endHole();
 			}
-			for (const island of shape?.islands ?? []) graphics.drawShape(island);
+			for (const island of shape?.islands ?? []) {
+				graphics.drawShape(island);
+			}
 			return result;
 		});
 	}
@@ -74,7 +78,9 @@ export function drawMasksWithHolesAndIslands() {
 // Core works bounds out from the main outline alone.
 export function boundsWithIslands(polygon) {
 	const bounds = polygon.getBounds();
-	for (const island of polygon.islands ?? []) bounds.enlarge(island.getBounds());
+	for (const island of polygon.islands ?? []) {
+		bounds.enlarge(island.getBounds());
+	}
 	return bounds;
 }
 
@@ -83,14 +89,16 @@ export function boundsWithIslands(polygon) {
 // outline does and holes the other way, keeping the source's side the same.
 export function addEdgesForHolesAndIslands() {
 	for (const path of ['PointLightSource', 'PointDarknessSource']) {
-		patch.add(`foundry.canvas.sources.${path}.prototype._createEdges`, (wrapped, source, ...args) => {
+		patches.add(`foundry.canvas.sources.${path}.prototype._createEdges`, (wrapped, source, ...args) => {
 			const result = wrapped(...args);
 			const {shape} = source;
-			if (!source.requiresEdges || !source.active || source.isPreview || (!shape?.holes && !shape?.islands)) return result;
-			const outlineWinding = Math.sign(signedArea(shape.points)) || 1;
+			if (!source.requiresEdges || !source.active || source.isPreview || (!shape?.holes && !shape?.islands)) {
+				return result;
+			}
+			const outlineWinding = Math.sign(clippers.signedArea(shape.points)) || 1;
 			const rings = [
-				...(shape.holes ?? []).map(hole => withWinding(hole.points, -outlineWinding)),
-				...(shape.islands ?? []).flatMap(island => [withWinding(island.points, outlineWinding), ...(island.holes ?? []).map(hole => withWinding(hole.points, -outlineWinding))])
+				...(shape.holes ?? []).map(hole => clippers.withWinding(hole.points, -outlineWinding)),
+				...(shape.islands ?? []).flatMap(island => [clippers.withWinding(island.points, outlineWinding), ...(island.holes ?? []).map(hole => clippers.withWinding(hole.points, -outlineWinding))])
 			];
 			const options = source._getEdgeCreationOptions();
 			const {Edge} = foundry.canvas.geometry.edges;

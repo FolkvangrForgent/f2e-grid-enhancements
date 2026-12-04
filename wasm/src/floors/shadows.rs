@@ -185,7 +185,15 @@ fn add_sloped_wall_shadow(view: &FloorView, index: usize, vertical: &Vertical, s
 		below = below.min(d - 1.0);
 		beyond = beyond.max(d + 1.0);
 	}
-	let clamp = |d: f64| if d.is_finite() { d } else if d > 0.0 { beyond } else { below };
+	let clamp = |d: f64| {
+		if d.is_finite() {
+			d
+		} else if d > 0.0 {
+			beyond
+		} else {
+			below
+		}
+	};
 	let mut corners = vec![0.0, clamp(bottom_at_a), 1.0, clamp(bottom_at_b), 1.0, clamp(top_at_b), 0.0, clamp(top_at_a)];
 	for (bound, sign) in [(0.0, 1.0), (far_d, -1.0)] {
 		let mut kept = Vec::with_capacity(corners.len() + 4);
@@ -300,7 +308,8 @@ fn add_face_shadows_at_eye_level(view: &FloorView, shadows: &mut Shadows) {
 	let FloorView { scene, plane, is_flat, shown_directions, drop, own_solid, .. } = *view;
 	let (sx, sy, bounds, farthest) = (scene.sx, scene.sy, scene.bounds, scene.farthest);
 	for (index, horizontal) in scene.horizontals.iter().enumerate() {
-		if (is_flat && horizontal.plane.is_none()) || horizontal.document == own_solid || !view.is_between(&horizontal.bounds) || !directions_meet(shown_directions, scene.horizontal_directions(index)) {
+		if (is_flat && horizontal.plane.is_none()) || horizontal.document == own_solid || !view.is_between(&horizontal.bounds) || !directions_meet(shown_directions, scene.horizontal_directions(index))
+		{
 			continue;
 		}
 		let face = horizontal.plane.unwrap_or(Plane { a: horizontal.elevation, b: 0.0, c: 0.0 });

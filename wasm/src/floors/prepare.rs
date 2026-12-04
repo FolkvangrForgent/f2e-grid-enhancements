@@ -66,7 +66,9 @@ pub fn prepare(data: &[f64]) -> Prepared {
 		let paths = reader.paths();
 		let is_above_plane = sz - plane.height(sx, sy) >= -ELEVATION_HAIR;
 		let mut area = on_side_of(&paths, plane.b, plane.c, plane.a - base_elevation);
-		if !is_above_plane {
+		// an unlit flat floor above the source (gather's hiding floors) is kept whole: it lights nothing, only hides what is beneath
+		let is_hiding_floor = !is_lit && plane.b == 0.0 && plane.c == 0.0;
+		if !is_above_plane && !is_hiding_floor {
 			area = on_side_of(&area, -plane.b, -plane.c, sz + ELEVATION_HAIR - plane.a);
 		}
 		if area.is_empty() {

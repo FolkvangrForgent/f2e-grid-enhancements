@@ -29,7 +29,9 @@ try {
 fs.mkdirSync('build/wasm', {recursive: true});
 fs.copyFileSync('wasm/target/wasm32-unknown-unknown/release/f2e_grid.wasm', 'build/wasm/f2e_grid.wasm');
 
-for (const folder of ['scripts', 'languages']) fs.cpSync(folder, `build/${folder}`, {recursive: true});
+for (const folder of ['scripts', 'languages']) {
+	fs.cpSync(folder, `build/${folder}`, {recursive: true});
+}
 const releaseTag = process.env.RELEASE_TAG;
 const version = (releaseTag || gitOutput('describe', '--tags', '--always', '--dirty') || 'dev').replace(/^v/, '');
 const url = gitOutput('remote', 'get-url', 'origin').replace(/\.git$/, '');

@@ -3,7 +3,7 @@
 // result until its new one arrives. (Waiting on workers synchronously needs cross-origin isolation, which Foundry's server does
 // not set up.)
 
-import {isWasmReady, wasm} from '../../crate/loader.js';
+import * as loaders from '../../crate/loader.js';
 
 // Set while the workers are up.
 export const floorsWasm = {
@@ -20,21 +20,27 @@ const workerCount = () => Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareC
 
 // Resolves to whether they all came up.
 export async function startFloorsWorkers() {
-	if (workers.length) return true;
-	if (!wasm.module) return false;
+	if (workers.length) {
+		return true;
+	}
+	if (!loaders.wasm.module) {
+		return false;
+	}
 	try {
 		const started = Array.from({length: workerCount()}, () => {
 			const worker = new Worker(new URL('./floors-worker.js', import.meta.url), {type: 'module'});
 			return new Promise((resolve, reject) => {
 				worker.onerror = event => reject(new Error(event.message || 'worker failed to start'));
 				worker.onmessage = ({data}) => {
-					if (data.error) return reject(new Error(data.error));
+					if (data.error) {
+						return reject(new Error(data.error));
+					}
 					workerStates.set(worker, {busy: false});
 					worker.onmessage = message => onWorkerMessage(worker, message);
 					worker.onerror = error => console.error('f2e-grid-enhancements | a floor lighting worker failed', error);
 					resolve(worker);
 				};
-				worker.postMessage({module: wasm.module});
+				worker.postMessage({module: loaders.wasm.module});
 			});
 		});
 		workers = await Promise.all(started);
@@ -47,14 +53,18 @@ export async function startFloorsWorkers() {
 }
 
 function stopFloorsWorkers() {
-	for (const worker of workers) worker.terminate();
+	for (const worker of workers) {
+		worker.terminate();
+	}
 	workers = [];
-	for (const job of jobsById.values()) job.reject(new Error('the floor lighting workers stopped'));
+	for (const job of jobsById.values()) {
+		job.reject(new Error('the floor lighting workers stopped'));
+	}
 	jobsById.clear();
 	waitingJobs.length = 0;
 }
 
-export const areFloorsWorkersReady = () => isWasmReady() && floorsWasm.workers && workers.length > 0;
+export const areFloorsWorkersReady = () => loaders.isWasmReady() && floorsWasm.workers && workers.length > 0;
 
 const workerStates = new WeakMap();
 
@@ -64,9 +74,13 @@ const waitingJobs = [];
 function handOutJobs() {
 	for (const worker of workers) {
 		const state = workerStates.get(worker);
-		if (state.busy) continue;
+		if (state.busy) {
+			continue;
+		}
 		const job = waitingJobs.shift();
-		if (!job) return;
+		if (!job) {
+			return;
+		}
 		state.busy = true;
 		// the input goes as a copy the worker takes over (transferred), not structured-cloned
 		const input = job.encodedInput.slice();
@@ -79,14 +93,19 @@ function onWorkerMessage(worker, {data: {id, output, error}}) {
 	const job = jobsById.get(id);
 	if (job) {
 		jobsById.delete(id);
-		if (error) job.reject(new Error(error));
-		else job.resolve(output);
+		if (error) {
+			job.reject(new Error(error));
+		} else {
+			job.resolve(output);
+		}
 	}
 	handOutJobs();
 }
 
 export function litFloorsInWorkers(encodedInput) {
-	if (!workers.length) return Promise.reject(new Error('the floor lighting workers are not running'));
+	if (!workers.length) {
+		return Promise.reject(new Error('the floor lighting workers are not running'));
+	}
 	return new Promise((resolve, reject) => {
 		const job = {id: nextJobId++, encodedInput, resolve, reject};
 		jobsById.set(job.id, job);

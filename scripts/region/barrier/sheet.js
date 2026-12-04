@@ -1,6 +1,6 @@
-import {isDefineBarrier, ROOF_FIELD_DEFAULTS, regionRoofFaces, roofBehavior} from '../../documents/barriers.js';
-import {previewRoofPlan} from './roof-plan.js';
-import {BarrierRegionBehaviorType} from './type.js';
+import * as barrierDocuments from '../../documents/barriers.js';
+import * as roofPlan from './roof-plan.js';
+import * as barrierType from './type.js';
 
 export function install() {
 	Hooks.on('renderRegionBehaviorConfig', arrangeBarrierSheet);
@@ -24,10 +24,14 @@ const ROOF_FIELD_SHOWN = {
 // Laid out like a wall's config: Placement checkboxes in one row, Restrictions with each threshold beside its restriction,
 // then Advanced Options with the roof's fields and its eave and ridge heights.
 function arrangeBarrierSheet(sheet, element) {
-	if (!isDefineBarrier(sheet.document)) return;
+	if (!barrierDocuments.isDefineBarrier(sheet.document)) {
+		return;
+	}
 	const groupOf = name => element.querySelector(`[name="system.${name}"]`)?.closest('.form-group');
 	const placementFieldset = groupOf('bottom')?.closest('fieldset');
-	if (!placementFieldset || placementFieldset.dataset.f2eGridEnhancementsArranged) return;
+	if (!placementFieldset || placementFieldset.dataset.f2eGridEnhancementsArranged) {
+		return;
+	}
 	placementFieldset.dataset.f2eGridEnhancementsArranged = 'true';
 	const units = sheet.document.parent?.parent?.grid?.units || game.i18n.localize('MEASUREMENT.GridUnits');
 	arrangePlacement(placementFieldset, groupOf);
@@ -46,10 +50,12 @@ function arrangePlacement(placementFieldset, groupOf) {
 	for (const name of ['top', 'sides', 'bottom']) {
 		const group = groupOf(name);
 		const input = group?.querySelector('input');
-		if (!input) continue;
+		if (!input) {
+			continue;
+		}
 		const label = document.createElement('label');
 		label.className = 'checkbox';
-		label.append(input, game.i18n.localize(BarrierRegionBehaviorType.schema.fields[name].label));
+		label.append(input, game.i18n.localize(barrierType.BarrierRegionBehaviorType.schema.fields[name].label));
 		checkboxes.append(label);
 		group.remove();
 	}
@@ -63,7 +69,9 @@ function arrangeRestrictions(placementFieldset, groupOf) {
 	restrictions.append(legend);
 	for (const name of ['move', 'light', 'sight', 'sound', 'direction', 'threshold.attenuation']) {
 		const group = groupOf(name);
-		if (group) restrictions.append(group);
+		if (group) {
+			restrictions.append(group);
+		}
 	}
 	placementFieldset.after(restrictions);
 	return restrictions;
@@ -72,8 +80,10 @@ function arrangeRestrictions(placementFieldset, groupOf) {
 // The behavior earlier on the region whose roof the region has instead of this one's, or null.
 function roofTakenBy(behavior) {
 	const region = behavior.parent;
-	const used = region ? roofBehavior(region) : null;
-	if (!used || used === behavior) return null;
+	const used = region ? barrierDocuments.roofBehavior(region) : null;
+	if (!used || used === behavior) {
+		return null;
+	}
 	const behaviors = [...region.behaviors];
 	return behaviors.indexOf(used) < behaviors.indexOf(behavior) ? used : null;
 }
@@ -89,14 +99,18 @@ function arrangeRoofFields(sheet, placementFieldset, restrictions, groupOf, unit
 	advanced.innerHTML = `<legend>${game.i18n.localize('TOKEN.SECTIONS.advanced')}</legend>`;
 	for (const name of Object.keys(ROOF_FIELD_SHOWN)) {
 		const group = groupOf(`roof.${name}`);
-		if (group) advanced.append(group);
+		if (group) {
+			advanced.append(group);
+		}
 	}
 	restrictions.after(advanced);
-	if (coreRoofFieldset && coreRoofFieldset !== placementFieldset && !coreRoofFieldset.querySelector('.form-group')) coreRoofFieldset.remove();
+	if (coreRoofFieldset && coreRoofFieldset !== placementFieldset && !coreRoofFieldset.querySelector('.form-group')) {
+		coreRoofFieldset.remove();
+	}
 	const roofFieldValue = name => advanced.querySelector(`[name="system.roof.${name}"]`)?.value;
 	const roofAsShown = () =>
 		Object.fromEntries(
-			Object.entries(ROOF_FIELD_DEFAULTS).map(([name, defaultValue]) => {
+			Object.entries(barrierDocuments.ROOF_FIELD_DEFAULTS).map(([name, defaultValue]) => {
 				const text = roofFieldValue(name) ?? '';
 				return [name, text === '' ? defaultValue : typeof defaultValue === 'number' ? Number(text) : text];
 			})
@@ -105,7 +119,9 @@ function arrangeRoofFields(sheet, placementFieldset, restrictions, groupOf, unit
 		const roof = roofAsShown();
 		for (const [name, isShown] of Object.entries(ROOF_FIELD_SHOWN)) {
 			const group = groupOf(`roof.${name}`);
-			if (group) group.hidden = !isShown(roof);
+			if (group) {
+				group.hidden = !isShown(roof);
+			}
 		}
 	};
 	const heightRangeHint = document.createElement('p');
@@ -115,20 +131,28 @@ function arrangeRoofFields(sheet, placementFieldset, restrictions, groupOf, unit
 	if (roofOwner) {
 		for (const name of Object.keys(ROOF_FIELD_SHOWN)) {
 			const group = name === 'show' ? null : groupOf(`roof.${name}`);
-			if (!group) continue;
+			if (!group) {
+				continue;
+			}
 			group.style.opacity = '0.5';
-			for (const input of group.querySelectorAll('input, select')) input.disabled = true;
+			for (const input of group.querySelectorAll('input, select')) {
+				input.disabled = true;
+			}
 		}
 		heightRangeHint.textContent = game.i18n.format('f2e-grid-enhancements.general.behavior.barrier.roofTaken', {behavior: roofOwner.name});
 	}
 	const showHeightRange = () => {
-		if (roofOwner) return;
+		if (roofOwner) {
+			return;
+		}
 		const roof = roofAsShown();
-		sheet.f2eGridEnhancementsPreviewsRoof = true;
-		previewRoofPlan(region, roof.shape === 'none' ? null : roof);
-		const roofedTop = region ? regionRoofFaces(region, roof) : null;
+		sheetsPreviewingRoof.add(sheet);
+		roofPlan.previewRoofPlan(region, roof.shape === 'none' ? null : roof);
+		const roofedTop = region ? barrierDocuments.regionRoofFaces(region, roof) : null;
 		heightRangeHint.hidden = !roofedTop;
-		if (!roofedTop) return;
+		if (!roofedTop) {
+			return;
+		}
 		const formatHeight = elevation => `${Math.round(elevation * 10) / 10} ${units}`;
 		const eaves = Math.min(...roofedTop.pieces.map(piece => piece.low));
 		const ridge = Math.max(...roofedTop.pieces.map(piece => piece.high));
@@ -151,7 +175,9 @@ function arrangeThresholds(groupOf, units) {
 		const select = groupOf(type)?.querySelector('select');
 		const thresholdGroup = groupOf(`threshold.${type}`);
 		const input = thresholdGroup?.querySelector('input');
-		if (!select || !input) continue;
+		if (!select || !input) {
+			continue;
+		}
 		input.classList.add('threshold');
 		input.placeholder = units;
 		select.after(input);
@@ -167,15 +193,24 @@ function arrangeThresholds(groupOf, units) {
 			input.hidden = !isThreshold;
 			input.disabled = !isThreshold;
 		}
-		if (attenuationGroup) attenuationGroup.hidden = !anyThreshold;
+		if (attenuationGroup) {
+			attenuationGroup.hidden = !anyThreshold;
+		}
 	};
-	for (const {select} of thresholds) select.addEventListener('change', showUsedThresholds);
+	for (const {select} of thresholds) {
+		select.addEventListener('change', showUsedThresholds);
+	}
 	showUsedThresholds();
 }
 
+// The behavior windows previewing a roof plan.
+const sheetsPreviewingRoof = new WeakSet();
+
 // The roof plan previewed while the window is open goes back to the roof as saved when it closes.
 function endRoofPlanPreview(sheet) {
-	if (!isDefineBarrier(sheet.document) || !sheet.f2eGridEnhancementsPreviewsRoof) return;
-	delete sheet.f2eGridEnhancementsPreviewsRoof;
-	previewRoofPlan(sheet.document.parent, undefined);
+	if (!barrierDocuments.isDefineBarrier(sheet.document) || !sheetsPreviewingRoof.has(sheet)) {
+		return;
+	}
+	sheetsPreviewingRoof.delete(sheet);
+	roofPlan.previewRoofPlan(sheet.document.parent, undefined);
 }

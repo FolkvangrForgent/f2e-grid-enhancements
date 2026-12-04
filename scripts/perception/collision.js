@@ -3,20 +3,28 @@
 // sources only for sight, light and darkness, at the config's priority, thresholds only with useThreshold, and the scene's
 // boundaries as core's boundary edges.
 
-import {isWasmReady} from '../crate/loader.js';
-import * as patch from '../foundry/patch.js';
-import {blocks, firstBlock} from '../raycast/index.js';
+import * as loaders from '../crate/loader.js';
+import * as patches from '../foundry/patch.js';
+import * as raycast from '../raycast/index.js';
 
 // ClockwiseSweepPolygon#_determineEdgeTypes
 const TYPES_INCLUDING_SOURCE_EDGES_BY_DEFAULT = new Set(['sight', 'light', 'darkness']);
 
 // As ClockwiseSweepPolygon#_determineEdgeTypes: left out, the type's default; true includes it; false or mode 0 leaves it out.
 export function edgeTypeInclusion(entry, fallbackPriority, includedByDefault = true) {
-	if (entry === undefined) return includedByDefault ? {included: true, priority: fallbackPriority} : {included: false};
-	if (entry === true) return {included: true, priority: fallbackPriority};
-	if (!entry) return {included: false};
+	if (entry === undefined) {
+		return includedByDefault ? {included: true, priority: fallbackPriority} : {included: false};
+	}
+	if (entry === true) {
+		return {included: true, priority: fallbackPriority};
+	}
+	if (!entry) {
+		return {included: false};
+	}
 	const mode = entry.mode ?? 1;
-	if (mode === 0) return {included: false};
+	if (mode === 0) {
+		return {included: false};
+	}
 	// mode 2 includes every edge of the type whatever its priority
 	return {included: true, priority: mode === 2 ? -Infinity : (entry.priority ?? fallbackPriority)};
 }
@@ -30,8 +38,12 @@ function boundaryRectangles(scene, origin, type, edgeTypes = {}) {
 		return [sceneRect.contains(origin.x, origin.y) ? sceneRect : rect];
 	}
 	const rectangles = [];
-	if (edgeTypeInclusion(edgeTypes.innerBounds, -Infinity, false).included) rectangles.push(sceneRect);
-	if (edgeTypeInclusion(edgeTypes.outerBounds, -Infinity, true).included) rectangles.push(rect);
+	if (edgeTypeInclusion(edgeTypes.innerBounds, -Infinity, false).included) {
+		rectangles.push(sceneRect);
+	}
+	if (edgeTypeInclusion(edgeTypes.outerBounds, -Infinity, true).included) {
+		rectangles.push(rect);
+	}
 	return rectangles;
 }
 
@@ -42,8 +54,12 @@ function rectangleCrossing(rectangle, from, to, tMin, tMax) {
 	const dy = to.y - from.y;
 	let firstT = null;
 	const consider = (t, along, alongMin, alongMax) => {
-		if (!(t > tMin && t <= tMax) || along < alongMin || along > alongMax) return;
-		if (firstT === null || t < firstT) firstT = t;
+		if (!(t > tMin && t <= tMax) || along < alongMin || along > alongMax) {
+			return;
+		}
+		if (firstT === null || t < firstT) {
+			firstT = t;
+		}
 	};
 	if (dx) {
 		for (const sideX of [rectangle.x, rectangle.right]) {
@@ -65,9 +81,13 @@ export function boundaryCollision(scene, from, to, {type, edgeTypes, tMin = 0, t
 	let firstT = null;
 	for (const rectangle of boundaryRectangles(scene, from, type, edgeTypes)) {
 		const t = rectangleCrossing(rectangle, from, to, tMin, tMax);
-		if (t !== null && (firstT === null || t < firstT)) firstT = t;
+		if (t !== null && (firstT === null || t < firstT)) {
+			firstT = t;
+		}
 	}
-	if (firstT === null) return null;
+	if (firstT === null) {
+		return null;
+	}
 	const point = {x: from.x + (to.x - from.x) * firstT, y: from.y + (to.y - from.y) * firstT, elevation: from.elevation + (to.elevation - from.elevation) * firstT};
 	return {point, t: firstT};
 }
@@ -91,9 +111,11 @@ function collisionsOf(scene, from, to, config, stop) {
 		priority: sourceInclusion.priority
 	};
 	// with stop only the first matters, which one WebAssembly call gives; every collision needs every hit
-	const firstCollision = stop ? firstBlock(scene, from, to, blockOptions) : null;
-	const barrierCollisions = (stop ? (firstCollision ? [firstCollision] : []) : blocks(scene, from, to, blockOptions)).filter(collision => collision.t > tMin);
-	if (!boundary) return barrierCollisions;
+	const firstCollision = stop ? raycast.firstBlock(scene, from, to, blockOptions) : null;
+	const barrierCollisions = (stop ? (firstCollision ? [firstCollision] : []) : raycast.blocks(scene, from, to, blockOptions)).filter(collision => collision.t > tMin);
+	if (!boundary) {
+		return barrierCollisions;
+	}
 	// nothing past the boundary is reached
 	const collisions = barrierCollisions.filter(collision => collision.t < boundary.t);
 	collisions.push(boundary);
@@ -108,17 +130,23 @@ export function install() {
 		const patchedBackends = new Set();
 		for (const type of CONST.EDGE_RESTRICTION_TYPES) {
 			const backend = CONFIG.Canvas.polygonBackends[type];
-			if (!backend || patchedBackends.has(backend)) continue;
+			if (!backend || patchedBackends.has(backend)) {
+				continue;
+			}
 			patchedBackends.add(backend);
-			patch.add(`CONFIG.Canvas.polygonBackends.${type}.testCollision`, (wrapped, polygonClass, origin, destination, config = {}) => {
+			patches.addWhile(loaders.isWasmReady, `CONFIG.Canvas.polygonBackends.${type}.testCollision`, (wrapped, polygonClass, origin, destination, config = {}) => {
 				const {mode = 'all', type: rayType, level} = config;
 				const originElevation = origin.elevation ?? destination.elevation;
-				if (!isWasmReady() || !CONST.EDGE_RESTRICTION_TYPES.includes(rayType) || typeof originElevation !== 'number') return wrapped(origin, destination, config);
+				if (!CONST.EDGE_RESTRICTION_TYPES.includes(rayType) || typeof originElevation !== 'number') {
+					return wrapped(origin, destination, config);
+				}
 				// core measures between whole pixels
 				const from = {x: Math.round(origin.x), y: Math.round(origin.y), elevation: originElevation};
 				const to = {x: Math.round(destination.x), y: Math.round(destination.y), elevation: destination.elevation ?? originElevation};
 				const collisions = collisionsOf(level?.parent ?? canvas.scene, from, to, config, mode !== 'all');
-				if (mode === 'any') return collisions.length > 0;
+				if (mode === 'any') {
+					return collisions.length > 0;
+				}
 				const vertices = collisions.map(collision => foundry.canvas.geometry.edges.PolygonVertex.fromPoint(collision.point, {distance: collision.t}));
 				return mode === 'closest' ? (vertices[0] ?? null) : vertices;
 			});

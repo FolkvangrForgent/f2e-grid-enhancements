@@ -5,7 +5,9 @@ export const bitOfType = type => {
 };
 export const maskOfTypes = types => {
 	let typeMask = 0;
-	for (const type of types ?? []) typeMask |= bitOfType(type);
+	for (const type of types ?? []) {
+		typeMask |= bitOfType(type);
+	}
 	return typeMask;
 };
 

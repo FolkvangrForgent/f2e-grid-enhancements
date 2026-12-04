@@ -1,44 +1,34 @@
-import {gridSquareCachedPath, gridUnitPixels} from '../../documents/grid.js';
-import {tokenShapeData} from '../../documents/token.js';
+import * as grids from '../../documents/grid.js';
+import * as tokenDocuments from '../../documents/token.js';
 
 const ROUNDING_TOLERANCE = 1e-9;
 
-import {
-	asTokenDocument,
-	offsetPolygons,
-	tokenBottom,
-	tokenCached,
-	tokenDepth,
-	tokenFootprintOffsets,
-	tokenHeight,
-	tokenIsEllipseShape,
-	tokenIsRectangleShape,
-	tokenTop,
-	tokenWidth
-} from '../../documents/token.js';
+import * as volumes from '../../documents/volume.js';
 
 export function tokenCenterTop(tokenOrPlaceable) {
-	const token = asTokenDocument(tokenOrPlaceable);
-	return {...token.getCenterPoint(), elevation: tokenTop(token)};
+	const token = tokenDocuments.asTokenDocument(tokenOrPlaceable);
+	return {...token.getCenterPoint(), elevation: tokenDocuments.tokenTop(token)};
 }
 
 export function tokenCenterBottom(tokenOrPlaceable) {
-	const token = asTokenDocument(tokenOrPlaceable);
-	return {...token.getCenterPoint(), elevation: tokenBottom(token)};
+	const token = tokenDocuments.asTokenDocument(tokenOrPlaceable);
+	return {...token.getCenterPoint(), elevation: tokenDocuments.tokenBottom(token)};
 }
 
+const polygonsCache = tokenDocuments.createTokenCache();
+
 function tokenPolygons(tokenOrPlaceable) {
-	const token = asTokenDocument(tokenOrPlaceable);
-	return tokenCached(token, 'polygons', () => computePolygons(token));
+	const token = tokenDocuments.asTokenDocument(tokenOrPlaceable);
+	return polygonsCache(token, () => computePolygons(token));
 }
 
 function computePolygons(token) {
 	if (token.scene.grid.isGridless) {
-		const shapeData = tokenShapeData(token);
+		const shapeData = tokenDocuments.tokenShapeData(token);
 		const ShapeData = shapeData.type === 'ellipse' ? foundry.data.EllipseShapeData : foundry.data.RectangleShapeData;
 		return new ShapeData(shapeData).polygons;
 	}
-	return offsetPolygons(token.scene.grid, tokenFootprintOffsets(token));
+	return tokenDocuments.offsetPolygons(token.scene.grid, tokenDocuments.tokenFootprintOffsets(token));
 }
 
 function tokenAuraFootprintOffsets(token, radius, hole) {
@@ -49,8 +39,10 @@ function tokenAuraFootprintOffsets(token, radius, hole) {
 // Measured like distance: core's measurePath across the gap to the nearest of the token's offsets. Empty on gridless scenes.
 function auraOffsetsInRange(token, radius) {
 	const grid = token.scene.grid;
-	if (!grid.isSquare && !grid.isHexagonal) return [];
-	const tokenOffsets = tokenFootprintOffsets(token);
+	if (!grid.isSquare && !grid.isHexagonal) {
+		return [];
+	}
+	const tokenOffsets = tokenDocuments.tokenFootprintOffsets(token);
 	const inRange = tokenOffsets.map(({i, j}) => ({i, j, isOwn: true}));
 	const ringsInRange = Math.floor(radius / grid.distance + ROUNDING_TOLERANCE);
 	if (grid.isSquare) {
@@ -63,8 +55,12 @@ function auraOffsetsInRange(token, radius) {
 			for (let j = minJ - ringsInRange; j <= maxJ + ringsInRange; j++) {
 				const gapI = Math.max(minI - i, 0, i - maxI);
 				const gapJ = Math.max(minJ - j, 0, j - maxJ);
-				if (!gapI && !gapJ) continue;
-				if (gridSquareCachedPath(grid, gapI, gapJ, 0).distance <= radius + ROUNDING_TOLERANCE) inRange.push({i, j, isOwn: false});
+				if (!gapI && !gapJ) {
+					continue;
+				}
+				if (grids.gridSquareCachedPath(grid, gapI, gapJ, 0).distance <= radius + ROUNDING_TOLERANCE) {
+					inRange.push({i, j, isOwn: false});
+				}
 			}
 		}
 		return inRange;
@@ -77,7 +73,9 @@ function auraOffsetsInRange(token, radius) {
 		for (const offset of outerRing) {
 			for (const neighbour of grid.getAdjacentOffsets(offset)) {
 				const key = `${neighbour.i},${neighbour.j}`;
-				if (reachedKeys.has(key)) continue;
+				if (reachedKeys.has(key)) {
+					continue;
+				}
 				reachedKeys.add(key);
 				nextRing.push(neighbour);
 				inRange.push({i: neighbour.i, j: neighbour.j, isOwn: false});
@@ -89,23 +87,25 @@ function auraOffsetsInRange(token, radius) {
 }
 
 export function tokenAuraPolygons(tokenOrPlaceable, radius, hole) {
-	const token = asTokenDocument(tokenOrPlaceable);
+	const token = tokenDocuments.asTokenDocument(tokenOrPlaceable);
 	if (token.scene.grid.isGridless) {
 		return new foundry.data.EmanationShapeData({
 			type: 'emanation',
-			base: {...tokenShapeData(token), hole},
-			radius: radius * gridUnitPixels(token.scene.grid),
+			base: {...tokenDocuments.tokenShapeData(token), hole},
+			radius: radius * grids.gridUnitPixels(token.scene.grid),
 			gridBased: false
 		}).polygons;
 	}
-	return offsetPolygons(token.scene.grid, tokenAuraFootprintOffsets(token, radius, hole));
+	return tokenDocuments.offsetPolygons(token.scene.grid, tokenAuraFootprintOffsets(token, radius, hole));
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
+const surfacePointsCache = tokenDocuments.createTokenCache();
+
 export function tokenSurfacePoints(tokenOrPlaceable) {
-	const token = asTokenDocument(tokenOrPlaceable);
-	return tokenCached(token, 'surfacePoints', () => computeSurfacePoints(token));
+	const token = tokenDocuments.asTokenDocument(tokenOrPlaceable);
+	return surfacePointsCache(token, () => computeSurfacePoints(token));
 }
 
 function computeSurfacePoints(token) {
@@ -115,9 +115,9 @@ function computeSurfacePoints(token) {
 function hexSurfacePoints(token) {
 	// the outline's corners and side midpoints every half space up its column, and on its top and bottom each offset's
 	// centre, corners, and the points a quarter and half way to each neighbouring offset's centre
-	const depth = tokenDepth(token);
-	const bottom = tokenBottom(token);
-	const top = tokenTop(token);
+	const depth = tokenDocuments.tokenDepth(token);
+	const bottom = tokenDocuments.tokenBottom(token);
+	const top = tokenDocuments.tokenTop(token);
 	const pointsByKey = new Map();
 	const addPoint = (x, y, elevation) => {
 		pointsByKey.set(`${Math.round(x * 100)}|${Math.round(y * 100)}|${Math.round(elevation * 100)}`, {
@@ -126,7 +126,7 @@ function hexSurfacePoints(token) {
 			elevation
 		});
 	};
-	const offsets = tokenFootprintOffsets(token);
+	const offsets = tokenDocuments.tokenFootprintOffsets(token);
 	const outlines = tokenPolygons(token);
 	for (let height = 0; height <= depth; height += 0.5) {
 		const elevation = bottom + height * token.scene.grid.distance;
@@ -165,17 +165,19 @@ function hexSurfacePoints(token) {
 // scenes its own box or ellipsoid.
 function boxOrEllipsoidSurfacePoints(token) {
 	const isSquare = token.scene.grid.isSquare;
-	const width = isSquare ? Math.ceil(tokenWidth(token)) : tokenWidth(token);
-	const height = isSquare ? Math.ceil(tokenHeight(token)) : tokenHeight(token);
-	const depth = tokenDepth(token);
-	const corner = isSquare ? token.scene.grid.getTopLeftPoint(token._positionToGridOffset({width: tokenWidth(token), height: tokenHeight(token)})) : token;
-	const topLeft = {x: corner.x, y: corner.y, elevation: tokenBottom(token)};
+	const width = isSquare ? Math.ceil(tokenDocuments.tokenWidth(token)) : tokenDocuments.tokenWidth(token);
+	const height = isSquare ? Math.ceil(tokenDocuments.tokenHeight(token)) : tokenDocuments.tokenHeight(token);
+	const depth = tokenDocuments.tokenDepth(token);
+	const corner = isSquare
+		? token.scene.grid.getTopLeftPoint(volumes.volumeGridOffset(token.scene.grid, token, {width: tokenDocuments.tokenWidth(token), height: tokenDocuments.tokenHeight(token)}))
+		: token;
+	const topLeft = {x: corner.x, y: corner.y, elevation: tokenDocuments.tokenBottom(token)};
 	const points = [];
 	// samples about every half space along each side (exactly every half space on gridded scenes)
 	const stepsX = Math.ceil(width * 2);
 	const stepsY = Math.ceil(height * 2);
 	const stepsZ = Math.ceil(depth * 2);
-	if (tokenIsEllipseShape(token)) {
+	if (tokenDocuments.tokenIsEllipseShape(token)) {
 		// a Fibonacci lattice on the ellipsoid, with as many points as the box of the same size gets
 		const latticePointCount = (stepsX + 1) * (stepsY + 1) * (stepsZ + 1) - Math.max(0, stepsX - 1) * Math.max(0, stepsY - 1) * Math.max(0, stepsZ - 1);
 		const middleX = topLeft.x + (width / 2) * token.scene.grid.size;
@@ -191,12 +193,14 @@ function boxOrEllipsoidSurfacePoints(token) {
 				elevation: middleElevation + (depth / 2) * unitZ * token.scene.grid.distance
 			});
 		}
-	} else if (tokenIsRectangleShape(token)) {
+	} else if (tokenDocuments.tokenIsRectangleShape(token)) {
 		for (let stepX = 0; stepX <= stepsX; stepX++) {
 			for (let stepY = 0; stepY <= stepsY; stepY++) {
 				for (let stepZ = 0; stepZ <= stepsZ; stepZ++) {
 					const isOnFace = stepX === 0 || stepX === stepsX || stepY === 0 || stepY === stepsY || stepZ === 0 || stepZ === stepsZ;
-					if (!isOnFace) continue;
+					if (!isOnFace) {
+						continue;
+					}
 					points.push({
 						x: topLeft.x + ((stepX * width) / stepsX) * token.scene.grid.size,
 						y: topLeft.y + ((stepY * height) / stepsY) * token.scene.grid.size,

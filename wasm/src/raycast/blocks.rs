@@ -43,7 +43,15 @@ pub fn first_block(scene: &Scene, origin: [f64; 3], destination: [f64; 3], batch
 			first = Some((t, point));
 		}
 	};
-	for span in spans_through_sources(scene, origin, destination, SourceFilter::Restricting { type_index: options.type_index, priority: batch.priority }, options.is_above, [options.t_min, range_end], options.attenuation_multiplier) {
+	for span in spans_through_sources(
+		scene,
+		origin,
+		destination,
+		SourceFilter::Restricting { type_index: options.type_index, priority: batch.priority },
+		options.is_above,
+		[options.t_min, range_end],
+		options.attenuation_multiplier,
+	) {
 		// a source's boundary stops the ray going in (NORMAL), coming out (REVERSED) or either way (BOTH), not where the tested range
 		// starts or ends inside it
 		if options.edge_direction_mode != EdgeDirectionMode::Reversed && !span.starts_inside {

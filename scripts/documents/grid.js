@@ -1,18 +1,9 @@
-const MAX_CACHED_PATHS_PER_GRID = 4096;
-const leastRecentlyUsedPathsByGrid = new WeakMap();
+import * as caches from '../cache.js';
+
+const pathCacheOf = caches.create(4096);
 
 export function gridCachedPath(grid, pathKey, measurePath) {
-	let pathsByKey = leastRecentlyUsedPathsByGrid.get(grid);
-	if (!pathsByKey) leastRecentlyUsedPathsByGrid.set(grid, (pathsByKey = new Map()));
-	let path = pathsByKey.get(pathKey);
-	if (path !== undefined) {
-		pathsByKey.delete(pathKey);
-	} else {
-		path = measurePath();
-		if (pathsByKey.size >= MAX_CACHED_PATHS_PER_GRID) pathsByKey.delete(pathsByKey.keys().next().value);
-	}
-	pathsByKey.set(pathKey, path);
-	return path;
+	return pathCacheOf(grid).getOrCompute(pathKey, measurePath);
 }
 
 export function gridSquareCachedPath(grid, iDelta, jDelta, kDelta) {

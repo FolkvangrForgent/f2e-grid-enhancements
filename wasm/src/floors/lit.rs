@@ -112,7 +112,8 @@ fn lit_part(view: &FloorView, shown: &[Path], shadows: Shadows) -> Vec<Path> {
 		return grown_direct(&unshaded);
 	}
 	let Shadows { normal_segments, limited_segments, attenuated_segments, areas } = shadows;
-	let key: Vec<u64> = normal_segments.iter().chain([f64::NAN].iter()).chain(limited_segments.iter()).chain([f64::NAN].iter()).chain(attenuated_segments.iter()).map(|value| value.to_bits()).collect();
+	let key: Vec<u64> =
+		normal_segments.iter().chain([f64::NAN].iter()).chain(limited_segments.iter()).chain([f64::NAN].iter()).chain(attenuated_segments.iter()).map(|value| value.to_bits()).collect();
 	let polygons = scene
 		.polygons
 		.borrow_mut()

@@ -2,9 +2,9 @@
 // measurements (core's template mode creates them so). A blank setting falls back to the defaults this module's own system
 // integration sets (system/f2e/index.js calls configureSystemConeDefaults; it is not part of the public API), and without those to
 // what core and the system already do.
-import {gridString} from '../documents/grid.js';
-import * as patch from '../foundry/patch.js';
-import * as setting from '../foundry/setting.js';
+import * as grids from '../documents/grid.js';
+import * as patches from '../foundry/patch.js';
+import * as settings from '../foundry/setting.js';
 
 const systemConeDefaults = {placedAngle: null, angleByGrid: {}, snapDegreesByGrid: {}};
 
@@ -35,16 +35,18 @@ const MAX_CONE_ANGLE_BY_CURVATURE = {flat: 90, semicircle: 180, round: 360};
 const DEFAULT_CONE_CURVATURE = 'round';
 
 export function coneTemplateAngle(grid, curvature = DEFAULT_CONE_CURVATURE) {
-	const gridName = gridString(grid);
-	const angle = setting.get(`general.${gridName}.cone-template-angle`) ?? systemConeDefaults.angleByGrid[gridName] ?? null;
-	if (angle === null) return null;
+	const gridName = grids.gridString(grid);
+	const angle = settings.get(`general.${gridName}.cone-template-angle`) ?? systemConeDefaults.angleByGrid[gridName] ?? null;
+	if (angle === null) {
+		return null;
+	}
 	return Math.min(angle, MAX_CONE_ANGLE_BY_CURVATURE[curvature] ?? MAX_CONE_ANGLE_BY_CURVATURE[DEFAULT_CONE_CURVATURE]);
 }
 
 // null leaves core's snapping in place; 0 turns snapping off
 export function coneSnapDegrees(grid) {
-	const gridName = gridString(grid);
-	return setting.get(`general.${gridName}.cone-snapping-angle`) ?? systemConeDefaults.snapDegreesByGrid[gridName] ?? null;
+	const gridName = grids.gridString(grid);
+	return settings.get(`general.${gridName}.cone-snapping-angle`) ?? systemConeDefaults.snapDegreesByGrid[gridName] ?? null;
 }
 
 // Shift skips rotation snapping, as in core
@@ -53,7 +55,9 @@ export function isFreeRotation(event, snapDegrees) {
 }
 
 function refreshConeTool() {
-	if (canvas?.ready) ui.controls.render({reset: true});
+	if (canvas?.ready) {
+		ui.controls.render({reset: true});
+	}
 }
 
 function systemPlacedConeAngle() {
@@ -63,9 +67,11 @@ function systemPlacedConeAngle() {
 export function install() {
 	Hooks.once('init', () => {
 		registerConeSettings();
-		for (const gridName of ['hex', 'square', 'gridless']) setting.listen(`general.${gridName}.cone-template-angle`, refreshConeTool);
-		patch.add('foundry.canvas.layers.RegionLayer.prototype.placeRegion', applyConeSettingsToPlacement);
-		patch.add('foundry.data.ConeShapeData.prototype._getSnappedRotation', snapTemplateConeRotation);
+		for (const gridName of ['hex', 'square', 'gridless']) {
+			settings.listen(`general.${gridName}.cone-template-angle`, refreshConeTool);
+		}
+		patches.add('foundry.canvas.layers.RegionLayer.prototype.placeRegion', applyConeSettingsToPlacement);
+		patches.add('foundry.data.ConeShapeData.prototype._getSnappedRotation', snapTemplateConeRotation);
 	});
 	Hooks.on('getSceneControlButtons', setTemplateConeToolAngle);
 }
@@ -73,7 +79,7 @@ export function install() {
 // Number fields, not AngleFields: an AngleField normalizes a blank entry to 0 rather than keeping it null. A blank setting
 // means the default (the system's, else core's), shown as the field's placeholder.
 function registerConeSettings() {
-	setting.register(
+	settings.register(
 		'general.hex.cone-template-angle',
 		new foundry.data.fields.NumberField({
 			required: true,
@@ -85,7 +91,7 @@ function registerConeSettings() {
 		}),
 		{hint: '', placeholder: () => blankConeTemplateAngle('hex')}
 	);
-	setting.register(
+	settings.register(
 		'general.hex.cone-snapping-angle',
 		new foundry.data.fields.NumberField({
 			required: true,
@@ -97,7 +103,7 @@ function registerConeSettings() {
 		}),
 		{hint: '', placeholder: () => blankConeSnapDegrees('hex')}
 	);
-	setting.register(
+	settings.register(
 		'general.square.cone-template-angle',
 		new foundry.data.fields.NumberField({
 			required: true,
@@ -109,7 +115,7 @@ function registerConeSettings() {
 		}),
 		{hint: '', placeholder: () => blankConeTemplateAngle('square')}
 	);
-	setting.register(
+	settings.register(
 		'general.square.cone-snapping-angle',
 		new foundry.data.fields.NumberField({
 			required: true,
@@ -121,7 +127,7 @@ function registerConeSettings() {
 		}),
 		{hint: '', placeholder: () => blankConeSnapDegrees('square')}
 	);
-	setting.register(
+	settings.register(
 		'general.gridless.cone-template-angle',
 		new foundry.data.fields.NumberField({
 			required: true,
@@ -133,7 +139,7 @@ function registerConeSettings() {
 		}),
 		{hint: '', placeholder: () => blankConeTemplateAngle('gridless')}
 	);
-	setting.register(
+	settings.register(
 		'general.gridless.cone-snapping-angle',
 		new foundry.data.fields.NumberField({
 			required: true,
@@ -151,16 +157,24 @@ function registerConeSettings() {
 // region cone tool is left as core makes it.
 function setTemplateConeToolAngle(controls) {
 	const coneTool = controls?.regions?.tools?.cone;
-	if (!canvas?.ready || !canvas.regions?.templateMode || !coneTool?.shapeData) return;
+	if (!canvas?.ready || !canvas.regions?.templateMode || !coneTool?.shapeData) {
+		return;
+	}
 	const angle = coneTemplateAngle(canvas.grid, coneTool.shapeData.curvature);
-	if (angle !== null) coneTool.shapeData.angle = angle;
+	if (angle !== null) {
+		coneTool.shapeData.angle = angle;
+	}
 }
 
 function applyConeSettingsToPlacement(wrapped, layer, data, options = {}) {
-	if (!data?.displayMeasurements || !Array.isArray(data.shapes)) return wrapped(data, options);
+	if (!data?.displayMeasurements || !Array.isArray(data.shapes)) {
+		return wrapped(data, options);
+	}
 	const placedAngle = systemPlacedConeAngle();
 	const shapes = data.shapes.map(shape => {
-		if (shape.type !== 'cone' || shape.angle !== placedAngle) return shape;
+		if (shape.type !== 'cone' || shape.angle !== placedAngle) {
+			return shape;
+		}
 		const templateAngle = coneTemplateAngle(canvas.grid, shape.curvature);
 		return templateAngle === null ? shape : {...shape, angle: templateAngle};
 	});
@@ -170,10 +184,14 @@ function applyConeSettingsToPlacement(wrapped, layer, data, options = {}) {
 // Core turns a placed shape 5 degrees per wheel step (15 with Shift) unless onRotate returns false; Shift is left to core.
 function snapConeWheelRotation(callerOnRotate) {
 	return function (args) {
-		if (typeof callerOnRotate === 'function' && callerOnRotate.call(this, args) === false) return false;
+		if (typeof callerOnRotate === 'function' && callerOnRotate.call(this, args) === false) {
+			return false;
+		}
 		const {event, shape} = args;
 		const snapDegrees = coneSnapDegrees(canvas.grid);
-		if (shape.type !== 'cone' || snapDegrees === null || isFreeRotation(event, snapDegrees)) return undefined;
+		if (shape.type !== 'cone' || snapDegrees === null || isFreeRotation(event, snapDegrees)) {
+			return undefined;
+		}
 		const snappedRotation = (shape.rotation + snapDegrees * Math.sign(event.delta)).toNearest(snapDegrees);
 		shape.rotate(snappedRotation - shape.rotation);
 		return false;
@@ -183,8 +201,12 @@ function snapConeWheelRotation(callerOnRotate) {
 // Core snaps a cone's rotation to 5 degrees while it is drawn or its rotation handle is dragged (Shift skips snapping).
 function snapTemplateConeRotation(wrapped, cone, rotation) {
 	const region = cone.parent;
-	if (!region?.displayMeasurements) return wrapped(rotation);
+	if (!region?.displayMeasurements) {
+		return wrapped(rotation);
+	}
 	const snapDegrees = coneSnapDegrees(region.parent?.grid ?? canvas.grid);
-	if (snapDegrees === null) return wrapped(rotation);
+	if (snapDegrees === null) {
+		return wrapped(rotation);
+	}
 	return snapDegrees === 0 ? rotation : rotation.toNearest(snapDegrees);
 }

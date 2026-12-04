@@ -1,8 +1,8 @@
 // Written as wasm/src/exposure.rs reads it.
 
-import {toClipperPath} from '../geometry/clipper.js';
-import {readOutput, writeInputParts} from './buffers.js';
-import {callWasm} from './loader.js';
+import * as clippers from '../geometry/clipper.js';
+import * as buffers from './buffers.js';
+import * as loaders from './loader.js';
 
 // A region's polygon tree is made anew when its shapes change, so its encoded paths are kept with it.
 const encodedTreePaths = new WeakMap();
@@ -23,7 +23,9 @@ function treePaths(polygonTree) {
 
 function pathListParts(encodedPathLists) {
 	let pathCount = 0;
-	for (const encoded of encodedPathLists) pathCount += encoded.pathCount;
+	for (const encoded of encodedPathLists) {
+		pathCount += encoded.pathCount;
+	}
 	return [pathCount, ...encodedPathLists.map(encoded => encoded.values)];
 }
 
@@ -40,7 +42,9 @@ function surfacesParts(polygon) {
 		const polygonTree = surface.region.polygonTree;
 		const occluders = [];
 		for (const occluded of occludedSurfaces ?? []) {
-			if (occluded.elevation > surface.elevation || occluded.region.polygonTree === polygonTree || !occluded.region.bounds.intersects(polygonTree.bounds)) continue;
+			if (occluded.elevation > surface.elevation || occluded.region.polygonTree === polygonTree || !occluded.region.bounds.intersects(polygonTree.bounds)) {
+				continue;
+			}
 			occluders.push(treePaths(occluded.region.polygonTree));
 		}
 		parts.push(surface.elevation, ...pathListParts([treePaths(polygonTree)]), ...pathListParts(occluders));
@@ -64,9 +68,11 @@ function polygonTreeFromPieces(output) {
 	let readOffset = 0;
 	const readClipperPath = isOutline => {
 		const pointCount = output[readOffset++];
-		const path = toClipperPath(output.subarray(readOffset, readOffset + pointCount * 2));
+		const path = clippers.toClipperPath(output.subarray(readOffset, readOffset + pointCount * 2));
 		readOffset += pointCount * 2;
-		if (ClipperLib.Clipper.Orientation(path) !== isOutline) path.reverse();
+		if (ClipperLib.Clipper.Orientation(path) !== isOutline) {
+			path.reverse();
+		}
 		return path;
 	};
 	const pieceCount = output[readOffset++];
@@ -77,7 +83,9 @@ function polygonTreeFromPieces(output) {
 		outline.area = Math.abs(ClipperLib.Clipper.Area(outline.path));
 		pieces.push(outline);
 	}
-	if (!pieces.length) return null;
+	if (!pieces.length) {
+		return null;
+	}
 	pieces.sort((first, second) => second.area - first.area);
 	const placedHoles = [];
 	const topLevel = [];
@@ -96,11 +104,13 @@ function polygonTreeFromPieces(output) {
 
 export function surfaceExposure(polygon, options = {}) {
 	const threshold = options.threshold ?? 0;
-	if (!polygon.points.length || !(threshold > 0)) return null;
+	if (!polygon.points.length || !(threshold > 0)) {
+		return null;
+	}
 	const {origin, config} = polygon;
 	const parts = [origin.x, origin.y, origin.elevation, threshold, polygon.points.length / 2, polygon.points, ...boundaryShapesParts(config), ...surfacesParts(polygon)];
-	return callWasm(exports => {
-		writeInputParts(exports, parts);
-		return polygonTreeFromPieces(readOutput(exports, exports.surface_exposure()));
+	return loaders.callWasm(exports => {
+		buffers.writeInputParts(exports, parts);
+		return polygonTreeFromPieces(buffers.readOutput(exports, exports.surface_exposure()));
 	});
 }

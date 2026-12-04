@@ -1,9 +1,11 @@
-import {gatherLightingInput, litFloors} from '../../crate/floors-codec.js';
-import {getSceneIndex} from '../../crate/scene-store.js';
-import {uploadSourceVolumes} from '../../crate/source-upload.js';
-import {bitOfType} from '../../documents/restrictions.js';
-import {redrawSourceNextFrame} from './redraw.js';
-import {areFloorsWorkersReady, floorsWasm, litFloorsInWorkers} from './workers.js';
+import * as caches from '../../cache.js';
+import * as floorsCodec from '../../crate/floors-codec.js';
+import * as sceneStore from '../../crate/scene-store.js';
+import * as sourceUpload from '../../crate/source-upload.js';
+import * as documentChanges from '../../documents/document-changes.js';
+import * as restrictions from '../../documents/restrictions.js';
+import * as redraw from './redraw.js';
+import * as workers from './workers.js';
 
 // Every top or bottom barrier (a region face with a core surface or a Define Barrier
 // on it) is a floor, a roof's faces sloped (geometry/roof.js), and at each point of the map the floor shown is the highest
@@ -20,9 +22,8 @@ import {areFloorsWorkersReady, floorsWasm, litFloorsInWorkers} from './workers.j
 // The floors and the barriers seen from the source are gathered from the scene store (wasm/src/floors/gather.rs) and lit there, or in
 // the workers while they are up, each source keeping its last result until its new one is ready.
 
-// Kept while the scene index's generation stays the same: core makes every light's shape again whenever lighting is
-// refreshed, most of them unchanged.
-const MAX_CACHED_LIT_AREAS = 256;
+// Kept while the scene's geometry and doors stay the same (documents/document-changes.js): core makes every light's shape
+// again whenever lighting is refreshed, most of them unchanged.
 const litAreasCacheByScene = new WeakMap();
 
 // The lit floors as the crate's encoded path list (a count, then each path's point count and coordinates), shared with the
@@ -31,11 +32,14 @@ const litAreasCacheByScene = new WeakMap();
 // uses core's sweep.
 export function encodedLitFloors(source, box) {
 	const {scene, origin, type, level, radius = Infinity, externalRadius = 0, useThreshold = true, priority = 0, sphereRadius = radius, pointSource} = source;
-	const index = getSceneIndex(scene);
+	const index = sceneStore.getSceneIndex(scene);
 	// the source volumes restricting the source's type occlude its floors (wasm/src/floors/occluders.rs)
-	const volumes = uploadSourceVolumes(scene, index);
-	let cache = litAreasCacheByScene.get(scene);
-	if (cache?.generation !== index.generation) litAreasCacheByScene.set(scene, (cache = {generation: index.generation, paths: new Map()}));
+	const volumes = sourceUpload.uploadSourceVolumes(scene, index);
+	let litAreas = litAreasCacheByScene.get(scene);
+	const generation = `${documentChanges.generation(scene, 'geometry')}|${documentChanges.generation(scene, 'doors')}`;
+	if (litAreas?.generation !== generation) {
+		litAreasCacheByScene.set(scene, (litAreas = {generation, paths: caches.leastRecentlyUsed(256)}));
+	}
 	const cacheKey = [
 		origin.x,
 		origin.y,
@@ -56,20 +60,24 @@ export function encodedLitFloors(source, box) {
 	const sourceKey = source.sourceId ? `${scene.id}|${type}|${source.sourceId}` : null;
 	// numbered, so a result only ever replaces an older one on screen
 	const request = ++requestCount;
-	if (sourceKey) latestRequestBySource.set(sourceKey, request);
-	let paths = cache.paths.get(cacheKey);
+	if (sourceKey) {
+		latestRequestBySource.set(sourceKey, request);
+	}
+	let paths = litAreas.paths.get(cacheKey);
 	if (!paths) {
-		const encodedInput = gatherLightingInput(index, source, box);
+		const encodedInput = floorsCodec.gatherLightingInput(index, source, box);
 		// an occluder's shadow swings far with each step of a source near it, so the last result would cut the wrong parts away
-		const lastShown = sourceKey && areFloorsWorkersReady() && !hasOccluders(volumes, type, priority, box) && lastShownBySource.get(sourceKey);
+		const lastShown = sourceKey && workers.areFloorsWorkersReady() && !hasOccluders(volumes, type, priority, box) && lastShownBySource.get(sourceKey);
 		if (lastShown) {
-			queueWorkerJob(sourceKey, {scene, cache, cacheKey, encodedInput, request, pointSource});
+			queueWorkerJob(sourceKey, {scene, litAreas, cacheKey, encodedInput, request, pointSource});
 			return lastShown.paths;
 		}
-		paths = litFloors(encodedInput);
-		rememberLitArea(cache, cacheKey, paths);
+		paths = floorsCodec.litFloors(encodedInput);
+		litAreas.paths.set(cacheKey, paths);
 	}
-	if (sourceKey) lastShownBySource.set(sourceKey, {paths, request});
+	if (sourceKey) {
+		lastShownBySource.set(sourceKey, {paths, request});
+	}
 	return paths;
 }
 
@@ -77,13 +85,8 @@ let requestCount = 0;
 
 // As gather.rs picks them: volumes restricting the type, at or above the source's priority, overlapping the box.
 function hasOccluders(volumes, type, priority, box) {
-	const typeBit = bitOfType(type);
+	const typeBit = restrictions.bitOfType(type);
 	return volumes.some(volume => volume.types & typeBit && !(volume.priority < priority) && volume.minX <= box.maxX && volume.maxX >= box.minX && volume.minY <= box.maxY && volume.maxY >= box.minY);
-}
-
-function rememberLitArea(cache, cacheKey, paths) {
-	if (cache.paths.size >= MAX_CACHED_LIT_AREAS) cache.paths.delete(cache.paths.keys().next().value);
-	cache.paths.set(cacheKey, paths);
 }
 
 const lastShownBySource = new Map();
@@ -95,7 +98,9 @@ const jobsBySource = new Map();
 
 function queueWorkerJob(sourceKey, task) {
 	let job = jobsBySource.get(sourceKey);
-	if (!job) jobsBySource.set(sourceKey, (job = {running: false, next: null}));
+	if (!job) {
+		jobsBySource.set(sourceKey, (job = {running: false, next: null}));
+	}
 	if (job.running) {
 		job.next = task;
 		return;
@@ -103,26 +108,32 @@ function queueWorkerJob(sourceKey, task) {
 	runJob(sourceKey, job, task);
 }
 
-async function runJob(sourceKey, job, {scene, cache, cacheKey, encodedInput, request, pointSource}) {
+async function runJob(sourceKey, job, {scene, litAreas, cacheKey, encodedInput, request, pointSource}) {
 	job.running = true;
 	try {
-		const paths = await litFloorsInWorkers(encodedInput);
+		const paths = await workers.litFloorsInWorkers(encodedInput);
 		// kept unless the scene's index moved on meanwhile (a wall, region or door changed): then the sources are lit again
-		if (litAreasCacheByScene.get(scene) === cache) {
-			rememberLitArea(cache, cacheKey, paths);
+		if (litAreasCacheByScene.get(scene) === litAreas) {
+			litAreas.paths.set(cacheKey, paths);
 			// the stand-in only when this answers a newer request than the one shown: a source that came back meanwhile to a
 			// position already in the cache shows that, and this older shape put in its place would jump it backwards
-			if (request > (lastShownBySource.get(sourceKey)?.request ?? -1)) lastShownBySource.set(sourceKey, {paths, request});
+			if (request > (lastShownBySource.get(sourceKey)?.request ?? -1)) {
+				lastShownBySource.set(sourceKey, {paths, request});
+			}
 		}
-		if (latestRequestBySource.get(sourceKey) === request) redrawWhenStill(sourceKey, request, pointSource);
+		if (latestRequestBySource.get(sourceKey) === request) {
+			redrawWhenStill(sourceKey, request, pointSource);
+		}
 	} catch (error) {
 		console.error('f2e-grid-enhancements | the floor lighting workers failed; lighting on the main thread', error);
-		floorsWasm.workers = false;
+		workers.floorsWasm.workers = false;
 	} finally {
 		job.running = false;
 		const waitingTask = job.next;
 		job.next = null;
-		if (waitingTask && areFloorsWorkersReady()) runJob(sourceKey, job, waitingTask);
+		if (waitingTask && workers.areFloorsWorkersReady()) {
+			runJob(sourceKey, job, waitingTask);
+		}
 	}
 }
 
@@ -131,11 +142,13 @@ async function runJob(sourceKey, job, {scene, cache, cacheKey, encodedInput, req
 function redrawWhenStill(sourceKey, request, pointSource) {
 	const animations = pointSource?.object?.animationContexts;
 	if (!animations?.size) {
-		redrawSourceNextFrame(pointSource);
+		redraw.redrawSourceNextFrame(pointSource);
 		return;
 	}
 	const animationsEnded = [...animations.values()].map(context => context.chain.at(-1)?.promise ?? context.promise);
 	Promise.all(animationsEnded).then(() => {
-		if (latestRequestBySource.get(sourceKey) === request) redrawSourceNextFrame(pointSource);
+		if (latestRequestBySource.get(sourceKey) === request) {
+			redraw.redrawSourceNextFrame(pointSource);
+		}
 	});
 }

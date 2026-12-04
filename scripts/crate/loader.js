@@ -13,11 +13,15 @@ export const wasm = {module: null, exports: null, status: 'loading'};
 export const wasmReady = (async () => {
 	try {
 		const response = await fetch(WASM_URL);
-		if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+		if (!response.ok) {
+			throw new Error(`${response.status} ${response.statusText}`);
+		}
 		wasm.module = await WebAssembly.compile(await response.arrayBuffer());
 		const {exports} = await WebAssembly.instantiate(wasm.module, {});
 		const abiVersion = exports.abi_version?.();
-		if (abiVersion !== CRATE_ABI_VERSION) throw new Error(`it is from another build (layout version ${abiVersion ?? 'unknown'}, these scripts' ${CRATE_ABI_VERSION}): ${REBUILD_HINT}`);
+		if (abiVersion !== CRATE_ABI_VERSION) {
+			throw new Error(`it is from another build (layout version ${abiVersion ?? 'unknown'}, these scripts' ${CRATE_ABI_VERSION}): ${REBUILD_HINT}`);
+		}
 		wasm.exports = exports;
 		wasm.status = 'ready';
 		return true;
@@ -32,7 +36,9 @@ export const isWasmReady = () => wasm.exports !== null;
 
 // A trap leaves the module's state unknown, so it is turned off for good and everything falls back to core.
 export function callWasm(run) {
-	if (!wasm.exports) throw new Error(`the WebAssembly module is not loaded (${wasm.status})`);
+	if (!wasm.exports) {
+		throw new Error(`the WebAssembly module is not loaded (${wasm.status})`);
+	}
 	try {
 		return run(wasm.exports);
 	} catch (error) {
@@ -46,5 +52,7 @@ export function callWasm(run) {
 // Inside callWasm: an upload the crate did not read exactly as written means its layout and these scripts' disagree, and the
 // error turns the module off.
 export function assertUploadRead(isExactlyRead, upload) {
-	if (!isExactlyRead) throw new Error(`the crate did not read the ${upload} upload as it was written: ${REBUILD_HINT}`);
+	if (!isExactlyRead) {
+		throw new Error(`the crate did not read the ${upload} upload as it was written: ${REBUILD_HINT}`);
+	}
 }

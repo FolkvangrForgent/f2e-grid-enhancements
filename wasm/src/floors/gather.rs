@@ -35,6 +35,9 @@ pub struct GatherQuery {
 	pub max_y: f64,
 	pub attenuation_multiplier: f64,
 	pub base_elevation: f64,
+	/// the bottom of the source's level, the floor it is drawn on: floors above the source up to it still hide what is beneath
+	/// them (a source replicated from a level below, perception/source-replicas.js, lights floors the viewed level covers)
+	pub level_bottom: f64,
 	pub level_top: f64,
 	pub requested_levels: Option<Vec<i32>>,
 	pub scene_levels: Vec<SceneLevel>,
@@ -54,11 +57,32 @@ fn push_paths(output: &mut Vec<f64>, paths: &[Path]) {
 
 /// The lighting input for a source (laid out as floors/input.rs's SourceView says), into `output`.
 pub fn gather(scene: &Scene, query: &GatherQuery, output: &mut Vec<f64>) {
-	let &GatherQuery { sx, sy, sz, type_index, radius, external_radius, use_threshold, min_x, min_y, max_x, max_y, attenuation_multiplier, base_elevation, level_top, ref requested_levels, ref scene_levels, priority, sphere_reach } = query;
+	let &GatherQuery {
+		sx,
+		sy,
+		sz,
+		type_index,
+		radius,
+		external_radius,
+		use_threshold,
+		min_x,
+		min_y,
+		max_x,
+		max_y,
+		attenuation_multiplier,
+		base_elevation,
+		level_bottom,
+		level_top,
+		ref requested_levels,
+		ref scene_levels,
+		priority,
+		sphere_reach,
+	} = query;
 	let active_levels = ActiveLevels::new(requested_levels.as_deref(), scene.level_count);
-	// The shape is drawn on the source's level, with core drawing the maps of the levels it lists above and below. A floor on a
-	// level that is not drawn (a source climbing past its ceiling into an unlisted level before it changes level) still hides
-	// what is beneath it but is never lit: lit, it would reveal the source's own level's map under it.
+	// The shape is drawn on the source's level, with core drawing the maps of it and the levels it lists below it, as seen from
+	// above: a floor at or above the level's top is over that view, so it is no floor of the shape at all (neither lit nor hiding
+	// what is beneath it). It still blocks the source as a barrier where it has one, so beneath it is lit only where the source
+	// reaches past it (through a stairwell).
 	let is_on_undrawn_level = |height: f64| height >= level_top && !scene_levels.iter().find(|level| level.bottom <= height && height < level.top).is_some_and(|level| level.is_drawn);
 
 	// Every point of the box is within this of the source, so no shadow needs to reach further; nor past the radius (core's sweep
@@ -73,7 +97,8 @@ pub fn gather(scene: &Scene, query: &GatherQuery, output: &mut Vec<f64>) {
 	let mut sloped: Vec<usize> = Vec::new();
 	scene.static_bvh.visit_overlapping(&[min_x, min_y, base_elevation, max_x, max_y, f64::INFINITY], REGION_SLOPE_MASK, &mut |primitive| {
 		if let Primitive::Face(face) = &scene.statics[primitive] {
-			if is_floor(face) {
+			let lowest_height = || face.plane.map_or(face.elevation, |plane| face.paths.iter().flat_map(|path| path.chunks_exact(2).map(move |point| plane.height(point[0], point[1]))).fold(f64::INFINITY, f64::min));
+			if is_floor(face) && !is_on_undrawn_level(lowest_height()) {
 				sloped.push(primitive);
 			}
 		}
@@ -82,12 +107,18 @@ pub fn gather(scene: &Scene, query: &GatherQuery, output: &mut Vec<f64>) {
 	// Top Surface off) still hide what is beneath them
 	let mut flat_floors: BTreeMap<u64, Vec<i32>> = BTreeMap::new();
 	let mut unlit_flat_floors: BTreeMap<u64, Vec<i32>> = BTreeMap::new();
-	scene.static_bvh.visit_overlapping(&[min_x, min_y, base_elevation, max_x, max_y, sz + ELEVATION_HAIR], REGION_FACE_MASK, &mut |primitive| {
+	// Above the source, up to its level's floor: unlit, hiding the floors beneath from the level the shape is drawn on.
+	let hiding_top = sz.max(level_bottom);
+	scene.static_bvh.visit_overlapping(&[min_x, min_y, base_elevation, max_x, max_y, hiding_top + ELEVATION_HAIR], REGION_FACE_MASK, &mut |primitive| {
 		let Primitive::Face(face) = &scene.statics[primitive] else { return };
-		if !is_floor(face) || face.elevation < base_elevation || face.elevation - ELEVATION_HAIR > sz {
+		if !is_floor(face) || face.elevation < base_elevation || face.elevation - ELEVATION_HAIR > hiding_top {
 			return;
 		}
-		let floors = if is_on_undrawn_level(face.elevation) || !face.is_shown { &mut unlit_flat_floors } else { &mut flat_floors };
+		if is_on_undrawn_level(face.elevation) {
+			return;
+		}
+		let is_above_source = face.elevation - ELEVATION_HAIR > sz;
+		let floors = if is_above_source || !face.is_shown { &mut unlit_flat_floors } else { &mut flat_floors };
 		let documents = floors.entry(face.elevation.to_bits()).or_default();
 		if !documents.contains(&face.document) {
 			documents.push(face.document);
@@ -105,14 +136,7 @@ pub fn gather(scene: &Scene, query: &GatherQuery, output: &mut Vec<f64>) {
 			faces_top = faces_top.max(plane.height(x, y));
 		}
 	}
-	let from = SeenFrom {
-		x: sx,
-		y: sy,
-		elevation: sz,
-		type_index,
-		sight: SourceSight { radius, external_radius, attenuation_multiplier, use_threshold },
-		active_levels: active_levels.clone(),
-	};
+	let from = SeenFrom { x: sx, y: sy, elevation: sz, type_index, sight: SourceSight { radius, external_radius, attenuation_multiplier, use_threshold }, active_levels: active_levels.clone() };
 	let seen = barriers_seen_from(scene, &from, &[min_x, min_y, base_elevation.min(sz - 1.0), max_x, max_y, faces_top + ELEVATION_HAIR]);
 	let is_open_door = |barrier: &SeenBarrier| matches!(barrier.shape, SeenShape::Vertical { is_door: true, .. }) && matches!(&scene.statics[barrier.primitive], Primitive::Wall(wall) if wall.is_open);
 	let verticals: Vec<&SeenBarrier> = seen.iter().filter(|barrier| matches!(barrier.shape, SeenShape::Vertical { .. }) && !is_open_door(barrier)).collect();
@@ -125,7 +149,10 @@ pub fn gather(scene: &Scene, query: &GatherQuery, output: &mut Vec<f64>) {
 		if sz >= plane.height(sx, sy) - ELEVATION_HAIR {
 			return false;
 		}
-		horizontals.iter().find(|horizontal| horizontal.primitive == primitive).is_some_and(|horizontal| horizontal.restriction.kind == RestrictionKind::Normal && horizontal.restriction.reach == f64::INFINITY)
+		horizontals
+			.iter()
+			.find(|horizontal| horizontal.primitive == primitive)
+			.is_some_and(|horizontal| horizontal.restriction.kind == RestrictionKind::Normal && horizontal.restriction.reach == f64::INFINITY)
 	};
 
 	output.extend_from_slice(&[sx, sy, sz, min_x, min_y, max_x, max_y, farthest, scene.pixels_per_unit, verticals.len() as f64]);
@@ -156,9 +183,8 @@ pub fn gather(scene: &Scene, query: &GatherQuery, output: &mut Vec<f64>) {
 	for &primitive in &sloped {
 		let Primitive::Face(face) = &scene.statics[primitive] else { continue };
 		let Some(plane) = face.plane else { continue };
-		let lowest_height = face.paths.iter().flat_map(|path| path.chunks_exact(2).map(move |point| plane.height(point[0], point[1]))).fold(f64::INFINITY, f64::min);
 		// a roof not shown (Reveal Top off) is still the floor there, but never lit: left out, unexplored
-		let is_lit = face.is_shown && !is_seen_only_through_itself(primitive, plane) && !is_on_undrawn_level(lowest_height);
+		let is_lit = face.is_shown && !is_seen_only_through_itself(primitive, plane);
 		output.extend_from_slice(&[plane.a, plane.b, plane.c, face.document as f64, is_lit as u8 as f64, face.is_convex_solid as u8 as f64]);
 		push_paths(output, &face.paths);
 	}

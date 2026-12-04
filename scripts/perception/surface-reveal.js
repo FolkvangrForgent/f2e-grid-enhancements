@@ -6,10 +6,10 @@
 // ground (a bridge, a crane, a walkway) stays where the token only sees beneath it. Opened art is hidden outright, as core
 // hides it under a surface. The viewed level's own art, and tiles at or below its top, keep core's behavior.
 
-import * as patch from '../foundry/patch.js';
-import * as setting from '../foundry/setting.js';
-import {clipTree, fromClipperPath} from '../geometry/clipper.js';
-import {shapePaths} from './visualizer/polygon-holes.js';
+import * as patches from '../foundry/patch.js';
+import * as settings from '../foundry/setting.js';
+import * as clippers from '../geometry/clipper.js';
+import * as polygonHoles from './visualizer/polygon-holes.js';
 
 const SETTING_KEY = 'general.visualization.reveal-under-surfaces';
 
@@ -33,7 +33,7 @@ function setVisionOcclusion(mesh, ownModes, add) {
 const levelIndexOfMesh = mesh => Number(mesh.name?.split('.')[1]);
 
 function revealLevelTextures() {
-	const isOn = setting.get(SETTING_KEY);
+	const isOn = settings.get(SETTING_KEY);
 	const viewedIndex = canvas.level?.index;
 	for (const mesh of canvas.primary?.levelTextures ?? []) {
 		setVisionOcclusion(mesh, CONST.OCCLUSION_MODES.SURFACE, isOn && levelIndexOfMesh(mesh) !== viewedIndex);
@@ -43,26 +43,34 @@ function revealLevelTextures() {
 // Core's Tile#_refreshMesh sets the mesh's occlusion modes from the tile's again, so this follows every refresh of it.
 function revealTile(tile) {
 	const mesh = tile.mesh;
-	if (!mesh) return;
+	if (!mesh) {
+		return;
+	}
 	const M = CONST.OCCLUSION_MODES;
 	const ownModes = tile.document.occlusion.modes.reduce((modes, mode) => modes | mode, M.NONE);
 	const isAboveViewedLevel = canvas.level && tile.document.elevation > canvas.level.elevation.top;
-	setVisionOcclusion(mesh, ownModes, setting.get(SETTING_KEY) && isAboveViewedLevel && !!(ownModes & M.SURFACE) && !(ownModes & M.VISION));
+	setVisionOcclusion(mesh, ownModes, settings.get(SETTING_KEY) && isAboveViewedLevel && !!(ownModes & M.SURFACE) && !(ownModes & M.VISION));
 }
 
 function revealAll() {
-	if (!canvas?.ready) return;
+	if (!canvas?.ready) {
+		return;
+	}
 	revealLevelTextures();
-	for (const tile of canvas.tiles?.placeables ?? []) revealTile(tile);
+	for (const tile of canvas.tiles?.placeables ?? []) {
+		revealTile(tile);
+	}
 }
 
 // Without an active vision source core turns Vision occlusion into Fade occlusion of the whole object whenever a token is
 // under its bounds, which for a level's art is the whole scene. Fade is left out of meshes that did not have it.
 function keepFadeOffWithoutVision() {
-	patch.add('foundry.canvas.primary.PrimarySpriteMesh.prototype.updateTransform', (wrapped, mesh, ...args) => {
+	patches.add('foundry.canvas.primary.PrimarySpriteMesh.prototype.updateTransform', (wrapped, mesh, ...args) => {
 		const result = wrapped(...args);
 		const ownModes = mesh[OWN_OCCLUSION_MODES];
-		if (ownModes !== undefined && !(ownModes & CONST.OCCLUSION_MODES.FADE)) mesh._occlusionState.fade = 0;
+		if (ownModes !== undefined && !(ownModes & CONST.OCCLUSION_MODES.FADE)) {
+			mesh._occlusionState.fade = 0;
+		}
 		return result;
 	});
 }
@@ -72,7 +80,9 @@ const regionPathsByPolygonTree = new WeakMap();
 function regionPaths(region) {
 	const polygonTree = region.polygonTree;
 	let paths = regionPathsByPolygonTree.get(polygonTree);
-	if (!paths) regionPathsByPolygonTree.set(polygonTree, (paths = region.clipperPaths.map(path => fromClipperPath(path))));
+	if (!paths) {
+		regionPathsByPolygonTree.set(polygonTree, (paths = region.clipperPaths.map(path => clippers.fromClipperPath(path))));
+	}
 	return paths;
 }
 
@@ -81,12 +91,16 @@ function lineOfSightInSurfaces(los, surfaces, elevation) {
 	const clipPaths = [];
 	const regions = new Set();
 	for (const {region, elevation: surfaceElevation} of surfaces) {
-		if (surfaceElevation <= elevation || !region?.polygonTree || regions.has(region)) continue;
+		if (surfaceElevation <= elevation || !region?.polygonTree || regions.has(region)) {
+			continue;
+		}
 		regions.add(region);
 		clipPaths.push(...regionPaths(region));
 	}
-	if (!clipPaths.length) return null;
-	const tree = clipTree(shapePaths(los), clipPaths, ClipperLib.ClipType.ctIntersection);
+	if (!clipPaths.length) {
+		return null;
+	}
+	const tree = clippers.clipTree(polygonHoles.shapePaths(los), clipPaths, ClipperLib.ClipType.ctIntersection);
 	return tree ? foundry.data.PolygonTree.fromClipperPolyTree(tree) : null;
 }
 
@@ -94,13 +108,17 @@ function lineOfSightInSurfaces(los, surfaces, elevation) {
 // emptied; then each is drawn cut down to the occluding regions above its token, with the channel value core gives that
 // token's elevation. Scenes without occluding surfaces on the viewed level are left to core.
 function cutLineOfSightToSurfaces() {
-	patch.add('foundry.canvas.layers.CanvasOcclusionMask.prototype._updateOcclusionMask', (wrapped, mask, ...args) => {
-		const surfaces = setting.get(SETTING_KEY) && canvas.level ? canvas.scene.getSurfaces({level: canvas.level.id, occlusion: true}) : [];
-		if (!surfaces.length) return wrapped(...args);
+	patches.add('foundry.canvas.layers.CanvasOcclusionMask.prototype._updateOcclusionMask', (wrapped, mask, ...args) => {
+		const surfaces = settings.get(SETTING_KEY) && canvas.level ? canvas.scene.getSurfaces({level: canvas.level.id, occlusion: true}) : [];
+		if (!surfaces.length) {
+			return wrapped(...args);
+		}
 		const emptied = [];
 		for (const token of canvas.tokens.placeables) {
 			const vision = token.vision;
-			if (!vision?.active || !vision.los) continue;
+			if (!vision?.active || !vision.los) {
+				continue;
+			}
 			emptied.push({token, vision, los: vision.los});
 			vision.los = EMPTY_POLYGON;
 		}
@@ -108,14 +126,20 @@ function cutLineOfSightToSurfaces() {
 		try {
 			result = wrapped(...args);
 		} finally {
-			for (const {vision, los} of emptied) vision.los = los;
+			for (const {vision, los} of emptied) {
+				vision.los = los;
+			}
 		}
 		const occludable = new Set(canvas.tokens._getOccludableTokens());
 		for (const {token, los} of emptied) {
-			if (!occludable.has(token)) continue;
+			if (!occludable.has(token)) {
+				continue;
+			}
 			const elevation = token.document.elevation;
 			const inSurfaces = lineOfSightInSurfaces(los, surfaces, elevation);
-			if (!inSurfaces) continue;
+			if (!inSurfaces) {
+				continue;
+			}
 			mask.tokens.beginFill(0xffff00 | Math.round(mask.mapElevation(elevation) * 255));
 			inSurfaces.drawShape(mask.tokens);
 			mask.tokens.endFill();
@@ -126,7 +150,7 @@ function cutLineOfSightToSurfaces() {
 }
 
 function registerRevealUnderSurfacesSetting() {
-	setting.register(
+	settings.register(
 		SETTING_KEY,
 		new foundry.data.fields.BooleanField({
 			required: true,
@@ -135,9 +159,11 @@ function registerRevealUnderSurfacesSetting() {
 			initial: true
 		})
 	);
-	setting.listen(SETTING_KEY, () => {
+	settings.listen(SETTING_KEY, () => {
 		revealAll();
-		if (canvas?.ready) canvas.perception.update({refreshOcclusion: true});
+		if (canvas?.ready) {
+			canvas.perception.update({refreshOcclusion: true});
+		}
 	});
 }
 
@@ -149,6 +175,8 @@ export function install() {
 	});
 	Hooks.on('canvasReady', revealAll);
 	Hooks.on('refreshTile', (tile, flags) => {
-		if (flags.refreshMesh) revealTile(tile);
+		if (flags.refreshMesh) {
+			revealTile(tile);
+		}
 	});
 }

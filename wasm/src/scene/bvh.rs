@@ -522,7 +522,8 @@ mod tests {
 				assert_eq!(found, expected);
 
 				// rays in every direction, some flat (no change in elevation) or straight up and down
-				let mut delta = [if next() < 0.1 { 0.0 } else { next() * 1200.0 - 600.0 }, if next() < 0.1 { 0.0 } else { next() * 1200.0 - 600.0 }, if next() < 0.3 { 0.0 } else { next() * 80.0 - 40.0 }];
+				let mut delta =
+					[if next() < 0.1 { 0.0 } else { next() * 1200.0 - 600.0 }, if next() < 0.1 { 0.0 } else { next() * 1200.0 - 600.0 }, if next() < 0.3 { 0.0 } else { next() * 80.0 - 40.0 }];
 				if delta == [0.0; 3] {
 					delta[0] = 1.0;
 				}

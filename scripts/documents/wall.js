@@ -12,7 +12,9 @@ export function wallHeightOverride(wall, end) {
 // An end's override from its checkbox and stored value: none unless enabled; an enabled one with no value is unbounded; one
 // that is not a number counts as no override.
 export function heightOverride(end, isEnabled, value) {
-	if (!isEnabled) return null;
+	if (!isEnabled) {
+		return null;
+	}
 	const storedValue = value ?? OVERRIDE_FLAGS[end].unbounded;
 	const trimmedValue = typeof storedValue === 'string' ? storedValue.trim() : storedValue;
 	const elevation = (trimmedValue ?? '') === '' ? NaN : Number(trimmedValue);

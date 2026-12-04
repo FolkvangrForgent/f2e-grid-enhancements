@@ -2,9 +2,9 @@
 // tile gets more samples, the pixels of a scaled copy) or at every pixel; smoothing is measured in samples, so it means the
 // same whatever the grid size or the image's resolution. Transparent areas inside a tile are kept as holes, and pieces and
 // holes smaller than a few samples (specks from sampling) are left out.
-import {clip, toClipperPath} from '../geometry/clipper.js';
-import {ringCornersKept} from '../geometry/simplify.js';
-import {polyTreeShapes} from './flatten.js';
+import * as clippers from '../geometry/clipper.js';
+import * as simplify from '../geometry/simplify.js';
+import * as flatten from './flatten.js';
 
 export function install() {
 	Hooks.on('renderRegionConfig', addCreateFromTilesButton);
@@ -24,16 +24,22 @@ const sourceImagePixelCount = texture => texture.width * texture.height * textur
 
 // Never above the image's own pixels.
 function textureScaleForTracing(tile, texture, resolution) {
-	if (!(resolution in SAMPLES_PER_SPACE)) return 1;
+	if (!(resolution in SAMPLES_PER_SPACE)) {
+		return 1;
+	}
 	const spaces = Math.abs(tile.document.width * tile.document.height) / canvas.dimensions.size ** 2 || 0;
 	const samples = Math.min(spaces * SAMPLES_PER_SPACE[resolution], MAXIMUM_SAMPLES);
 	return Math.min(1, Math.sqrt(samples / sourceImagePixelCount(texture)));
 }
 
 function addCreateFromTilesButton(sheet, element) {
-	if (!game.user.isGM || !sheet.isEditable) return;
+	if (!game.user.isGM || !sheet.isEditable) {
+		return;
+	}
 	const controls = element.querySelector('section[data-tab="shapes"] > header .region-element-controls');
-	if (!controls || controls.querySelector('.f2e-grid-enhancements-from-tiles')) return;
+	if (!controls || controls.querySelector('.f2e-grid-enhancements-from-tiles')) {
+		return;
+	}
 	const button = document.createElement('button');
 	button.type = 'button';
 	button.className = 'ui-control create-from-walls fa-stack f2e-grid-enhancements-from-tiles';
@@ -42,25 +48,33 @@ function addCreateFromTilesButton(sheet, element) {
 	button.innerHTML = '<i class="fa-solid fa-cubes fa-stack-2x" inert></i><i class="fa-duotone fa-circle-plus fa-stack-1x plus" inert></i>';
 	button.addEventListener('click', event => createShapesFromTiles(sheet, event));
 	const wallsButton = controls.querySelector('[data-action="shapeCreateFromWalls"]');
-	if (wallsButton) wallsButton.after(button);
-	else controls.prepend(button);
+	if (wallsButton) {
+		wallsButton.after(button);
+	} else {
+		controls.prepend(button);
+	}
 }
 
 async function createShapesFromTiles(sheet, event) {
 	event.preventDefault();
 	event.stopPropagation();
-	if (!canvas.ready || event.detail > 1) return;
+	if (!canvas.ready || event.detail > 1) {
+		return;
+	}
 	const tiles = canvas.tiles.controlled;
 	if (!tiles.length) {
-		if (canvas.tiles.active) ui.notifications.error('f2e-grid-enhancements.general.region.tiles.none', {localize: true});
-		else {
+		if (canvas.tiles.active) {
+			ui.notifications.error('f2e-grid-enhancements.general.region.tiles.none', {localize: true});
+		} else {
 			canvas.tiles.activate({tool: 'select'});
 			ui.notifications.info('f2e-grid-enhancements.general.region.tiles.control', {localize: true});
 		}
 		return;
 	}
 	const options = await askTracingOptions(tiles);
-	if (!options) return;
+	if (!options) {
+		return;
+	}
 	lastChosenOptions = options;
 	const shapes = tiles.flatMap(tile => (options.threshold > 0 ? (opaqueShapes(tile, options) ?? []) : [rectangleShape(tile.document)]));
 	if (!shapes.length) {
@@ -118,9 +132,13 @@ function rectangleShape(tile) {
 function opaqueShapes(tile, {threshold, resolution, smoothing}) {
 	const mesh = tile.mesh;
 	const texture = mesh?.texture;
-	if (!texture?.valid) return null;
+	if (!texture?.valid) {
+		return null;
+	}
 	const alpha = foundry.canvas.TextureLoader.getTextureAlphaData(texture, textureScaleForTracing(tile, texture, resolution));
-	if (!alpha?.data.length) return [];
+	if (!alpha?.data.length) {
+		return [];
+	}
 	const columns = alpha.maxX - alpha.minX;
 	const rows = alpha.maxY - alpha.minY;
 	const minimumAlpha = Math.ceil(threshold * 255);
@@ -132,7 +150,7 @@ function opaqueShapes(tile, {threshold, resolution, smoothing}) {
 	const sampleArea = sampleX * sampleY * Math.abs(transform.a * transform.d - transform.b * transform.c);
 	const {x: anchorX, y: anchorY} = mesh.anchor;
 	const paths = loops.map(loop =>
-		toClipperPath(
+		clippers.toClipperPath(
 			simplifyLoop(loop, smoothing).flatMap(([column, row]) => {
 				const local = {
 					x: (column + alpha.minX) * sampleX - anchorX * texture.width,
@@ -143,8 +161,8 @@ function opaqueShapes(tile, {threshold, resolution, smoothing}) {
 			})
 		)
 	);
-	const tree = clip(paths, [], ClipperLib.ClipType.ctUnion, new ClipperLib.PolyTree());
-	return polyTreeShapes(tree, {minimumArea: SPECK_SAMPLES * sampleArea});
+	const tree = clippers.clip(paths, [], ClipperLib.ClipType.ctUnion, new ClipperLib.PolyTree());
+	return flatten.polyTreeShapes(tree, {minimumArea: SPECK_SAMPLES * sampleArea});
 }
 
 // Closed loops of [column, row] corners. Each solid sample's sides facing a non-solid one are joined into loops going clockwise around the solid area (on screen, y
@@ -156,22 +174,36 @@ function traceAlphaLoops(data, columns, rows, isSolid) {
 	const addSide = (x0, y0, x1, y1) => {
 		const start = cornerKey(x0, y0);
 		let sides = outgoingSidesByCorner.get(start);
-		if (!sides) outgoingSidesByCorner.set(start, (sides = []));
+		if (!sides) {
+			outgoingSidesByCorner.set(start, (sides = []));
+		}
 		sides.push({x0, y0, x1, y1});
 	};
 	for (let row = 0; row < rows; row++) {
 		for (let column = 0; column < columns; column++) {
-			if (!isSolidSample(column, row)) continue;
-			if (!isSolidSample(column, row - 1)) addSide(column, row, column + 1, row);
-			if (!isSolidSample(column + 1, row)) addSide(column + 1, row, column + 1, row + 1);
-			if (!isSolidSample(column, row + 1)) addSide(column + 1, row + 1, column, row + 1);
-			if (!isSolidSample(column - 1, row)) addSide(column, row + 1, column, row);
+			if (!isSolidSample(column, row)) {
+				continue;
+			}
+			if (!isSolidSample(column, row - 1)) {
+				addSide(column, row, column + 1, row);
+			}
+			if (!isSolidSample(column + 1, row)) {
+				addSide(column + 1, row, column + 1, row + 1);
+			}
+			if (!isSolidSample(column, row + 1)) {
+				addSide(column + 1, row + 1, column, row + 1);
+			}
+			if (!isSolidSample(column - 1, row)) {
+				addSide(column, row + 1, column, row);
+			}
 		}
 	}
 	const removeSide = (start, side) => {
 		const sides = outgoingSidesByCorner.get(start);
 		sides.splice(sides.indexOf(side), 1);
-		if (!sides.length) outgoingSidesByCorner.delete(start);
+		if (!sides.length) {
+			outgoingSidesByCorner.delete(start);
+		}
 	};
 	const loops = [];
 	while (outgoingSidesByCorner.size) {
@@ -182,9 +214,13 @@ function traceAlphaLoops(data, columns, rows, isSolid) {
 			loop.push([side.x0, side.y0]);
 			removeSide(cornerKey(side.x0, side.y0), side);
 			const endKey = cornerKey(side.x1, side.y1);
-			if (endKey === startKey) break;
+			if (endKey === startKey) {
+				break;
+			}
 			const next = outgoingSidesByCorner.get(endKey);
-			if (!next) break;
+			if (!next) {
+				break;
+			}
 			// a right turn first, then straight on, then left
 			const dx = side.x1 - side.x0;
 			const dy = side.y1 - side.y0;
@@ -195,14 +231,18 @@ function traceAlphaLoops(data, columns, rows, isSolid) {
 			};
 			side = next.reduce((best, candidate) => (turnPreference(candidate) < turnPreference(best) ? candidate : best));
 		}
-		if (loop.length >= 3) loops.push(loop);
+		if (loop.length >= 3) {
+			loops.push(loop);
+		}
 	}
 	return loops;
 }
 
 // Douglas-Peucker (geometry/simplify.js); collinear points are always dropped.
 function simplifyLoop(points, tolerance) {
-	if (points.length < 4) return points;
+	if (points.length < 4) {
+		return points;
+	}
 	// split at the first point and the point farthest from it, and simplify both halves
 	let farthest = 0;
 	let farthestDistance = -1;
@@ -213,6 +253,6 @@ function simplifyLoop(points, tolerance) {
 			farthest = index;
 		}
 	}
-	const kept = ringCornersKept(points, tolerance, 0, farthest);
+	const kept = simplify.ringCornersKept(points, tolerance, 0, farthest);
 	return points.filter((point, index) => kept.has(index));
 }

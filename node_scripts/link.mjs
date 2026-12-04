@@ -18,13 +18,17 @@ function platformDefaultDataFolder() {
 }
 
 function expandTilde(pathText) {
-	if (pathText === '~') return HOME_FOLDER;
+	if (pathText === '~') {
+		return HOME_FOLDER;
+	}
 	const startsWithTildeSlash = pathText.startsWith('~/') || pathText.startsWith(`~${path.sep}`);
 	return startsWithTildeSlash ? path.join(HOME_FOLDER, pathText.slice(2)) : pathText;
 }
 
 function replaceHomeWithTilde(pathText) {
-	if (pathText === HOME_FOLDER) return '~';
+	if (pathText === HOME_FOLDER) {
+		return '~';
+	}
 	return pathText.startsWith(HOME_FOLDER + path.sep) ? `~${pathText.slice(HOME_FOLDER.length)}` : pathText;
 }
 
@@ -37,8 +41,12 @@ const modulesFolderIn = dataFolder => path.join(dataFolder, 'modules');
 const containsModulesFolder = dataFolder => fs.existsSync(modulesFolderIn(dataFolder));
 
 function isFolderOrLinkToFolder(parentFolder, entry) {
-	if (entry.isDirectory()) return true;
-	if (!entry.isSymbolicLink()) return false;
+	if (entry.isDirectory()) {
+		return true;
+	}
+	if (!entry.isSymbolicLink()) {
+		return false;
+	}
 	return fs.statSync(path.join(parentFolder, entry.name), {throwIfNoEntry: false})?.isDirectory() ?? false;
 }
 
@@ -74,9 +82,13 @@ async function promptForDataFolder(suggestedFolder) {
 			const pendingAnswer = prompt.question('Foundry data folder (the one holding "modules"): ');
 			prompt.write(prefilledText);
 			const answer = (await pendingAnswer).trim();
-			if (!answer) continue;
+			if (!answer) {
+				continue;
+			}
 			const answeredFolder = path.resolve(expandTilde(answer));
-			if (containsModulesFolder(answeredFolder)) return answeredFolder;
+			if (containsModulesFolder(answeredFolder)) {
+				return answeredFolder;
+			}
 			console.error(`No modules folder at ${replaceHomeWithTilde(modulesFolderIn(answeredFolder))}.`);
 			prefilledText = answer;
 		}
@@ -85,11 +97,15 @@ async function promptForDataFolder(suggestedFolder) {
 	}
 }
 
-if (!process.stdin.isTTY || !process.stdout.isTTY) exitWithError("npm run link asks for Foundry's data folder: run it in a terminal.");
+if (!process.stdin.isTTY || !process.stdout.isTTY) {
+	exitWithError("npm run link asks for Foundry's data folder: run it in a terminal.");
+}
 const dataFolder = await promptForDataFolder(platformDefaultDataFolder());
 
 const modulesFolder = modulesFolderIn(dataFolder);
-if (!fs.existsSync('build/module.json')) console.warn('build/ has no module.json yet: run "npm run build" before starting Foundry.');
+if (!fs.existsSync('build/module.json')) {
+	console.warn('build/ has no module.json yet: run "npm run build" before starting Foundry.');
+}
 
 const linkPath = path.join(modulesFolder, MODULE_ID);
 const existingEntry = fs.lstatSync(linkPath, {throwIfNoEntry: false});

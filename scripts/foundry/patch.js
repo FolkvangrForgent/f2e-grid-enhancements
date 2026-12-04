@@ -1,4 +1,4 @@
-import * as log from './log.js';
+import * as logs from './log.js';
 
 let libWrapperReady = false;
 const callbacksWaitingForLibWrapper = [];
@@ -41,21 +41,26 @@ function register(target, wrapper) {
 				try {
 					return wrapper(callWrapped, this, ...args);
 				} catch (error) {
-					log.warn(`${target} errored`, error);
+					logs.warn(`${target} errored`, error);
 					return isWrappedCalled ? wrappedResult : wrapped(...args);
 				}
 			},
 			'MIXED'
 		);
-		log.info(`${target} patched`);
+		logs.info(`${target} patched`);
 	} catch (error) {
-		log.error(`${target} libWrapper.register failed`, error);
+		logs.error(`${target} libWrapper.register failed`, error);
 	}
+}
+
+// While condition() is false the wrapper is skipped and core's method runs as it is.
+export function addWhile(condition, target, wrapper) {
+	add(target, (wrapped, self, ...args) => (condition() ? wrapper(wrapped, self, ...args) : wrapped(...args)));
 }
 
 export function method(object, name, methodName, wrapper) {
 	if (typeof object?.[methodName] !== 'function') {
-		log.error(`${name}#${methodName} is not a method`);
+		logs.error(`${name}#${methodName} is not a method`);
 		return;
 	}
 	defer(() => {
@@ -65,7 +70,9 @@ export function method(object, name, methodName, wrapper) {
 			register(`CONFIG.f2eGridEnhancements.${name}.${methodName}`, wrapper);
 		} finally {
 			delete targets[name];
-			if (!Object.keys(targets).length) delete CONFIG.f2eGridEnhancements;
+			if (!Object.keys(targets).length) {
+				delete CONFIG.f2eGridEnhancements;
+			}
 		}
 	});
 }

@@ -1,15 +1,15 @@
 // Encodes a scene's static part (walls, regions, their roofs, barriers and surfaces) and its tokens and uploads them to the
 // scene store; the layouts are what wasm/src/ffi/scene.rs reads.
 
-import {placedElevations, regionBarriers, regionRoof, regionRoofFaces, regionTopShown} from '../documents/barriers.js';
-import {gridUnitPixels} from '../documents/grid.js';
-import {EMPTY_ARRAY, maskOfTypes} from '../documents/restrictions.js';
-import {settledToken, tokenBottom, tokenShapeData, tokenTop} from '../documents/token.js';
-import {wallHeightOverride, wallHeightRange} from '../documents/wall.js';
-import {signedArea, union} from '../geometry/clipper.js';
-import {boundsOfEdges, EDGE_STRIDE, polygonToEdges, regionOutlines} from '../geometry/edges.js';
-import {Encoder, writeInputParts} from './buffers.js';
-import {assertUploadRead, callWasm} from './loader.js';
+import * as barrierDocuments from '../documents/barriers.js';
+import * as grids from '../documents/grid.js';
+import * as restrictions from '../documents/restrictions.js';
+import * as tokenDocuments from '../documents/token.js';
+import * as walls from '../documents/wall.js';
+import * as clippers from '../geometry/clipper.js';
+import * as edgeGeometry from '../geometry/edges.js';
+import * as buffers from './buffers.js';
+import * as loaders from './loader.js';
 
 // A wall's mask is the type bits it restricts, so a sight ray skips move-only subtrees; region sides and faces are reported
 // whatever they block, so they get a bit each: 5-7, after the five type bits, so a mask fits the crate's u8. As in wasm/src/scene/mod.rs.
@@ -29,13 +29,17 @@ const BARRIER_DIRECTION_CODES = {both: 0, in: 1, out: 2};
 
 // A document only on deleted levels counts like one on none.
 const levelIndexesOf = (document, levelIndexById) => {
-	if (!document.levels?.size) return EMPTY_ARRAY;
+	if (!document.levels?.size) {
+		return restrictions.EMPTY_ARRAY;
+	}
 	const levelIndexes = [];
 	for (const levelId of document.levels) {
 		const levelIndex = levelIndexById.get(levelId);
-		if (levelIndex !== undefined) levelIndexes.push(levelIndex);
+		if (levelIndex !== undefined) {
+			levelIndexes.push(levelIndex);
+		}
 	}
-	return levelIndexes.length ? levelIndexes : EMPTY_ARRAY;
+	return levelIndexes.length ? levelIndexes : restrictions.EMPTY_ARRAY;
 };
 
 function documentId(index, document) {
@@ -57,13 +61,21 @@ function pushBox(encoder, minX, minY, minZ, maxX, maxY, maxZ) {
 function regionSurfaces(region) {
 	const DefineSurface = foundry.data.regionBehaviors.DefineSurfaceRegionBehaviorType;
 	const surfaces = [];
-	if (!region.active) return surfaces;
+	if (!region.active) {
+		return surfaces;
+	}
 	for (const behavior of region.behaviors) {
-		if (behavior.disabled || !(behavior.system instanceof DefineSurface)) continue;
-		const types = maskOfTypes(CONST.EDGE_RESTRICTION_TYPES.filter(type => behavior.system[type]));
-		if (!types) continue;
+		if (behavior.disabled || !(behavior.system instanceof DefineSurface)) {
+			continue;
+		}
+		const types = restrictions.maskOfTypes(CONST.EDGE_RESTRICTION_TYPES.filter(type => behavior.system[type]));
+		if (!types) {
+			continue;
+		}
 		const {placement} = behavior.system;
-		for (const elevation of placedElevations(region, placement !== 'top', placement !== 'bottom')) surfaces.push({behavior, elevation, types});
+		for (const elevation of barrierDocuments.placedElevations(region, placement !== 'top', placement !== 'bottom')) {
+			surfaces.push({behavior, elevation, types});
+		}
 	}
 	return surfaces;
 }
@@ -78,23 +90,27 @@ export function uploadStatic(scene, index) {
 	index.documentIds.clear();
 	index.levels = Array.from(scene.levels, level => ({id: level.id, bottom: level.elevation.bottom, top: level.elevation.top, document: level}));
 	index.levelIndexById = new Map(index.levels.map((level, levelIndex) => [level.id, levelIndex]));
-	index.pixelsPerUnit = gridUnitPixels(scene.grid);
+	index.pixelsPerUnit = grids.gridUnitPixels(scene.grid);
 	index.doorPrimitiveByWall = new Map();
 	const upload = {
 		index,
-		roofs: new Encoder(),
+		roofs: new buffers.Encoder(),
 		roofCount: 0,
-		barriers: new Encoder(),
+		barriers: new buffers.Encoder(),
 		barrierCount: 0,
-		primitives: new Encoder(),
+		primitives: new buffers.Encoder(),
 		primitiveCount: 0,
-		volumes: new Encoder(),
+		volumes: new buffers.Encoder(),
 		volumeCount: 0,
-		areas: new Encoder(),
+		areas: new buffers.Encoder(),
 		areaCount: 0
 	};
-	for (const wall of scene.walls) addWall(upload, wall);
-	for (const region of scene.regions) addRegion(upload, region);
+	for (const wall of scene.walls) {
+		addWall(upload, wall);
+	}
+	for (const region of scene.regions) {
+		addRegion(upload, region);
+	}
 	const parts = [
 		index.pixelsPerUnit,
 		index.levels.length,
@@ -109,9 +125,9 @@ export function uploadStatic(scene, index) {
 		upload.areaCount,
 		upload.areas
 	];
-	callWasm(exports => {
-		writeInputParts(exports, parts);
-		assertUploadRead(exports.scene_upload_static(index.slot), 'static scene');
+	loaders.callWasm(exports => {
+		buffers.writeInputParts(exports, parts);
+		loaders.assertUploadRead(exports.scene_upload_static(index.slot), 'static scene');
 	});
 	index.staticDocumentCount = index.documents.length;
 }
@@ -119,26 +135,34 @@ export function uploadStatic(scene, index) {
 function addWall(upload, wall) {
 	const {index} = upload;
 	const edge = wall.edge;
-	if (!edge) return;
+	if (!edge) {
+		return;
+	}
 	// The senses come from the document, not the edge: core gives an open door's edge no senses and replaces the edge when the
 	// door changes, while a door's state is set in place (setDoorState), so the store holds what a door does when closed. The
 	// edge still gives the direction and the thresholds (in pixels), which opening a door does not change.
 	const senses = CONST.EDGE_RESTRICTION_TYPES.map(type => wall[type] ?? CONST.EDGE_SENSE_TYPES.NONE);
 	const restrictedTypes = senses.reduce((mask, sense, typeIndex) => (sense ? mask | (1 << typeIndex) : mask), 0);
-	if (!restrictedTypes) return;
+	if (!restrictedTypes) {
+		return;
+	}
 	const limitedTypes = senses.reduce((mask, sense, typeIndex) => (sense === CONST.EDGE_SENSE_TYPES.LIMITED ? mask | (1 << typeIndex) : mask), 0);
-	const ownTop = wallHeightOverride(wall, 'top');
-	const ownBottom = wallHeightOverride(wall, 'bottom');
+	const ownTop = walls.wallHeightOverride(wall, 'top');
+	const ownBottom = walls.wallHeightOverride(wall, 'bottom');
 	const levelIndexes = levelIndexesOf(wall, index.levelIndexById);
 	const allHeightRanges = levelIndexes.length
-		? levelIndexes.map(levelIndex => ({levelIndex, ...wallHeightRange(ownBottom, ownTop, index.levels[levelIndex].document)}))
-		: [{levelIndex: -1, ...wallHeightRange(ownBottom, ownTop, null)}];
+		? levelIndexes.map(levelIndex => ({levelIndex, ...walls.wallHeightRange(ownBottom, ownTop, index.levels[levelIndex].document)}))
+		: [{levelIndex: -1, ...walls.wallHeightRange(ownBottom, ownTop, null)}];
 	// a range whose top is at or below its bottom (an override past the level's other end) stands nowhere
 	const heightRanges = allHeightRanges.filter(range => range.top > range.bottom);
-	if (!heightRanges.length) return;
+	if (!heightRanges.length) {
+		return;
+	}
 	const {a, b} = edge;
 	const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-	if (wall.isDoor) index.doorPrimitiveByWall.set(wall, upload.primitiveCount);
+	if (wall.isDoor) {
+		index.doorPrimitiveByWall.set(wall, upload.primitiveCount);
+	}
 	const {primitives} = upload;
 	primitives.push(KIND_WALL, restrictedTypes);
 	let lowestBottom = Infinity;
@@ -151,7 +175,9 @@ function addWall(upload, wall) {
 	primitives.push(documentId(index, wall), wall.isDoor ? 1 : 0, wall.isOpen ? 1 : 0, ...senses, limitedTypes);
 	primitives.list(levelIndexes);
 	primitives.push(heightRanges.length);
-	for (const range of heightRanges) primitives.push(range.levelIndex, range.bottom, range.top);
+	for (const range of heightRanges) {
+		primitives.push(range.levelIndex, range.bottom, range.top);
+	}
 	primitives.push(a.x, a.y, b.x, b.y, (a.y - b.y) / length, (b.x - a.x) / length, edge.direction ?? 0);
 	primitives.push(...CONST.EDGE_RESTRICTION_TYPES.map(type => edge.threshold?.[type] || 0), edge.threshold?.attenuation ? 1 : 0);
 	upload.primitiveCount++;
@@ -160,7 +186,9 @@ function addWall(upload, wall) {
 function addRoof(upload, roofedTop) {
 	const {roofs} = upload;
 	roofs.push(roofedTop.isLowest ? 1 : 0, roofedTop.floor ?? -Infinity, roofedTop.planes.length);
-	for (const plane of roofedTop.planes) roofs.push(plane.a, plane.b, plane.c);
+	for (const plane of roofedTop.planes) {
+		roofs.push(plane.a, plane.b, plane.c);
+	}
 	roofs.push(roofedTop.pieces.length);
 	for (const piece of roofedTop.pieces) {
 		const {minX, minY, maxX, maxY} = piece.bounds;
@@ -190,18 +218,19 @@ function addRegion(upload, region) {
 	const top = region.elevation.top ?? Infinity;
 	const topInclusive = region.elevation.topInclusive ? 1 : 0;
 	const levelIndexes = levelIndexesOf(region, index.levelIndexById);
-	const barriers = regionBarriers(region, index.pixelsPerUnit);
+	const barriers = barrierDocuments.regionBarriers(region, index.pixelsPerUnit);
 	const barrierIndices = addBarriers(upload, barriers);
-	const sideBarrierIndices = top > bottom ? barrierIndices.filter((_, position) => barriers[position].sides) : EMPTY_ARRAY;
+	const sideBarrierIndices = top > bottom ? barrierIndices.filter((_, position) => barriers[position].sides) : restrictions.EMPTY_ARRAY;
 	const minX = region.bounds.x;
 	const minY = region.bounds.y;
 	const maxX = minX + region.bounds.width;
 	const maxY = minY + region.bounds.height;
-	const outlineEdges = regionOutlines(region)
-		.map(({points, isHole}) => polygonToEdges(points, isHole))
+	const outlineEdges = edgeGeometry
+		.regionOutlines(region)
+		.map(({points, isHole}) => edgeGeometry.polygonToEdges(points, isHole))
 		.filter(Boolean);
-	const roof = regionRoof(region);
-	const roofedTop = regionRoofFaces(region, roof);
+	const roof = barrierDocuments.regionRoof(region);
+	const roofedTop = barrierDocuments.regionRoofFaces(region, roof);
 	const roofIndex = roofedTop ? addRoof(upload, roofedTop) : -1;
 	const regionEdges = Float64Array.from(outlineEdges.flatMap(edges => Array.from(edges)));
 	const documentNumber = documentId(index, region);
@@ -216,11 +245,11 @@ function addRegion(upload, region) {
 		upload.volumeCount++;
 	}
 
-	const numbersPerSideRun = REGION_SIDE_EDGES_PER_PRIMITIVE * EDGE_STRIDE;
+	const numbersPerSideRun = REGION_SIDE_EDGES_PER_PRIMITIVE * edgeGeometry.EDGE_STRIDE;
 	for (const edges of outlineEdges) {
 		for (let offset = 0; offset < edges.length; offset += numbersPerSideRun) {
 			const run = edges.subarray(offset, offset + numbersPerSideRun);
-			const [runMinX, runMinY, runMaxX, runMaxY] = boundsOfEdges(run);
+			const [runMinX, runMinY, runMaxX, runMaxY] = edgeGeometry.boundsOfEdges(run);
 			primitives.push(KIND_REGION_SIDE, REGION_SIDE_MASK);
 			pushBox(primitives, runMinX, runMinY, bottom, runMaxX, runMaxY, top);
 			primitives.push(documentNumber, bottom, top, topInclusive);
@@ -234,18 +263,22 @@ function addRegion(upload, region) {
 
 	// a roof rises from the bottom, so it can top a region with no top
 	const surfaces = regionSurfaces(region);
-	const isTopShown = regionTopShown(region);
+	const isTopShown = barrierDocuments.regionTopShown(region);
 	const topFaceElevation = roofedTop && !Number.isFinite(top) ? Math.max(...roofedTop.pieces.map(piece => piece.high)) : region.elevation.top;
 	let isFloorCandidate = false;
 	for (const elevation of new Set([topFaceElevation, region.elevation.bottom])) {
-		if (!Number.isFinite(elevation)) continue;
+		if (!Number.isFinite(elevation)) {
+			continue;
+		}
 		const faceSurfaces = surfaces.filter(surface => surface.elevation === elevation);
 		// a flat region's one face takes every placement, as core's surfaces do
 		const faceBarrierIndices = barrierIndices.filter((_, position) => {
 			const barrier = barriers[position];
 			return bottom === top ? barrier.bottom || barrier.top : elevation === bottom ? barrier.bottom : barrier.top;
 		});
-		if (faceSurfaces.length || faceBarrierIndices.length) isFloorCandidate = true;
+		if (faceSurfaces.length || faceBarrierIndices.length) {
+			isFloorCandidate = true;
+		}
 		// a flat region's one face is its top; a roofed top is a face per roof piece, each a plane with its own outline
 		const isTop = elevation === topFaceElevation;
 		const pushFace = (mask, box, plane, isShown, isConvexSolid, edges, paths) => {
@@ -254,7 +287,9 @@ function addRegion(upload, region) {
 			primitives.push(documentNumber, elevation, isTop ? 1 : 0, bottom, top, topInclusive);
 			primitives.list(levelIndexes);
 			primitives.push(faceSurfaces.length);
-			for (const surface of faceSurfaces) primitives.push(surface.types, documentId(index, surface.behavior));
+			for (const surface of faceSurfaces) {
+				primitives.push(surface.types, documentId(index, surface.behavior));
+			}
 			primitives.list(faceBarrierIndices);
 			primitives.push(plane ? 1 : 0, plane?.a ?? 0, plane?.b ?? 0, plane?.c ?? 0, isShown ? 1 : 0, isConvexSolid ? 1 : 0);
 			primitives.list(edges);
@@ -263,20 +298,20 @@ function addRegion(upload, region) {
 		};
 		if (isTop && roofedTop) {
 			for (const piece of roofedTop.pieces) {
-				const pieceEdges = Float64Array.from(piece.paths.flatMap(path => Array.from(polygonToEdges(path, signedArea(path) < 0) ?? [])));
-				const [pieceMinX, pieceMinY, pieceMaxX, pieceMaxY] = boundsOfEdges(pieceEdges);
+				const pieceEdges = Float64Array.from(piece.paths.flatMap(path => Array.from(edgeGeometry.polygonToEdges(path, clippers.signedArea(path) < 0) ?? [])));
+				const [pieceMinX, pieceMinY, pieceMaxX, pieceMaxY] = edgeGeometry.boundsOfEdges(pieceEdges);
 				pushFace(REGION_SLOPE_MASK, [pieceMinX, pieceMinY, piece.low, pieceMaxX, pieceMaxY, piece.high], piece.plane, isTopShown, roofedTop.isConvexSolid, pieceEdges, piece.paths);
 			}
 			continue;
 		}
-		pushFace(REGION_FACE_MASK, [minX, minY, elevation, maxX, maxY, elevation], null, !isTop || isTopShown, false, regionEdges, EMPTY_ARRAY);
+		pushFace(REGION_FACE_MASK, [minX, minY, elevation, maxX, maxY, elevation], null, !isTop || isTopShown, false, regionEdges, restrictions.EMPTY_ARRAY);
 	}
 	// its area (its outlines united even-odd) for the floor lighting's flat floors
 	if (isFloorCandidate) {
 		upload.areas.push(documentNumber);
 		upload.areas.paths(
-			union(
-				regionOutlines(region).map(outline => outline.points),
+			clippers.union(
+				edgeGeometry.regionOutlines(region).map(outline => outline.points),
 				true
 			)
 		);
@@ -287,20 +322,28 @@ function addRegion(upload, region) {
 // Prisms from bottom to top, or ellipsoids. The layout must match wasm/src/ffi/scene.rs upload_tokens.
 export function uploadTokens(scene, index) {
 	index.documents.length = index.staticDocumentCount;
-	for (const [document, id] of index.documentIds) if (id >= index.staticDocumentCount) index.documentIds.delete(document);
-	const tokens = new Encoder();
+	for (const [document, id] of index.documentIds) {
+		if (id >= index.staticDocumentCount) {
+			index.documentIds.delete(document);
+		}
+	}
+	const tokens = new buffers.Encoder();
 	let tokenCount = 0;
 	for (const token of scene.tokens) {
 		// where its move ends, even while it animates (the index is uploaded once per change, not per frame)
-		const settled = settledToken(token);
-		const bottom = tokenBottom(settled);
-		const top = tokenTop(settled);
-		if (!(top > bottom)) continue;
-		const footprint = tokenShapeData(settled);
+		const settled = tokenDocuments.settledToken(token);
+		const bottom = tokenDocuments.tokenBottom(settled);
+		const top = tokenDocuments.tokenTop(settled);
+		if (!(top > bottom)) {
+			continue;
+		}
+		const footprint = tokenDocuments.tokenShapeData(settled);
 		const header = [documentId(index, token), index.levelIndexById.get(settled.level) ?? -1];
 		if (footprint.type === 'ellipse') {
 			const {x: centerX, y: centerY, radiusX, radiusY} = footprint;
-			if (!(radiusX > 0) || !(radiusY > 0)) continue;
+			if (!(radiusX > 0) || !(radiusY > 0)) {
+				continue;
+			}
 			const radiusZ = (top - bottom) / 2;
 			tokens.push(...header);
 			pushBox(tokens, centerX - radiusX, centerY - radiusY, bottom, centerX + radiusX, centerY + radiusY, top);
@@ -311,9 +354,11 @@ export function uploadTokens(scene, index) {
 				const {x, y, width, height} = footprint;
 				points = [x, y, x + width, y, x + width, y + height, x, y + height];
 			}
-			const edges = polygonToEdges(points);
-			if (!edges) continue;
-			const [minX, minY, maxX, maxY] = boundsOfEdges(edges);
+			const edges = edgeGeometry.polygonToEdges(points);
+			if (!edges) {
+				continue;
+			}
+			const [minX, minY, maxX, maxY] = edgeGeometry.boundsOfEdges(edges);
 			tokens.push(...header);
 			pushBox(tokens, minX, minY, bottom, maxX, maxY, top);
 			tokens.push(bottom, top, 0);
@@ -321,8 +366,8 @@ export function uploadTokens(scene, index) {
 		}
 		tokenCount++;
 	}
-	callWasm(exports => {
-		writeInputParts(exports, [tokenCount, tokens]);
-		assertUploadRead(exports.scene_upload_tokens(index.slot), 'token');
+	loaders.callWasm(exports => {
+		buffers.writeInputParts(exports, [tokenCount, tokens]);
+		loaders.assertUploadRead(exports.scene_upload_tokens(index.slot), 'token');
 	});
 }

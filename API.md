@@ -326,38 +326,45 @@ const visible = targets.filter((target, index) => !hitsPerRay[index].some(hit =>
 - A batch saves the cost of each call (a few microseconds a ray); most of a ray's cost is the raycast itself, which is the
   same either way.
 
-## `distance(grid, objectA, objectZ, [discount])`
+## `distance(grid, volumeA, volumeZ, [discount])`
 
-3D distance between two tokens, two points, or a token and a point, in the grid's units (`grid.distance` per space). A
-token is measured from its nearest occupied space, so two adjacent tokens are one space apart whatever their size, and
-height counts through the token's `elevation` and `depth`.
+3D distance between two volumes, in the grid's units (`grid.distance` per space). A volume is
+`{x, y, elevation, width, height, depth, shape}`, sizes in grid spaces as on a token (a `TokenDocument` is one), and every
+part but `x`, `y` and `elevation` is optional:
+
+| Left out             | The volume                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `width` and `height` | Has no footprint: it stands at `x`, `y` (otherwise those are its top-left corner and it covers spaces as a token does, a missing one of the two at the smallest size) |
+| `depth`              | Is flat: on square and hex grids it is on its elevation's layer, on gridless ones it has no height             |
+| `shape`              | Is core's default token shape, `RECTANGLE_1`                                                                 |
+| All but `x`, `y`, `elevation` | Is a point                                                                                                   |
+
+A volume is measured from its nearest occupied space, so two adjacent volumes are one space apart whatever their size.
 
 ```js
 const grid = canvas.scene.grid;
-api.distance(grid, tokenA, tokenB);                            // token to token
-api.distance(grid, tokenA, {x: 1000, y: 800, elevation: 10});  // token to point
-api.distance(grid, tokenA.document, tokenB);                   // a TokenDocument works too
+api.distance(grid, tokenA.document, tokenB.document);                   // token to token
+api.distance(grid, tokenA.document, {x: 1000, y: 800, elevation: 10});  // token to a point
+api.distance(grid, tokenA.document, {x: 1000, y: 800, elevation: 0, width: 2, height: 2, depth: 2, shape: CONST.TOKEN_SHAPES.ELLIPSE_1}); // token to a sphere
 ```
 
 ### Parameters
 
-| Parameter  | Type                                       | Description                                                                 |
-| ---------- | ------------------------------------------ | --------------------------------------------------------------------------- |
-| `grid`     | `BaseGrid`                                 | The grid to measure on, normally the token's `scene.grid`                    |
-| `objectA`  | `Token \| TokenDocument \| ElevatedPoint`   | A token (placeable or document) or a point in pixels                        |
-| `objectZ`  | `Token \| TokenDocument \| ElevatedPoint`   | The other end                                                               |
-| `discount` | `(grid, path) => number`                   | Optional: replaces the result. `path` is core's `grid.measurePath` result for the gap (`distance`, and on square and hex grids `diagonals`, ...) |
-
-Always give a point an `elevation`: on gridless scenes a point without one measures as `Infinity`.
+| Parameter  | Type                     | Description                                                                                                  |
+| ---------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `grid`     | `BaseGrid`               | The grid to measure on, normally the token's `scene.grid`                                                     |
+| `volumeA`  | `Volume`                 | `{x, y, elevation, width?, height?, depth?, shape?}`, such as a `TokenDocument`. One whose `x`, `y` or `elevation` is not a finite number throws a `TypeError`. Pass a `Token` placeable's `document`: a placeable's `width` and `height` are in pixels |
+| `volumeZ`  | `Volume`                 | The other end                                                                                                |
+| `discount` | `(grid, path) => number` | Optional: replaces the result. `path` is core's `grid.measurePath` result for the gap (`distance`, and on square and hex grids `diagonals`, ...) |
 
 ### Returns
 
-`number`: the distance (never negative, rounded to 8 decimal places), `0` when both arguments are the same token (a `Token` and its own `TokenDocument` count as the same) or point, or
+`number`: the distance (never negative, unrounded), `0` when both arguments are the same object, or
 `Infinity` when it cannot be measured.
 
 ### How each grid measures
 
-| Grid     | Token volume                                                                                   | Measurement                                                                  |
+| Grid     | Volume                                                                                         | Measurement                                                                  |
 | -------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | Square   | The spaces it covers: `width` × `height` × `depth`, each rounded, at least 1                   | Core's `measurePath` across the space gap, so the scene's diagonal rule applies |
 | Hex      | The hexes it covers (core's cells for its shape, at its size rounded to whole spaces) and `depth` spaces up | Fewest hex steps between the nearest hexes, plus the vertical gap, through `measurePath` |
@@ -367,5 +374,5 @@ The `discount` callback is how the PF2e/SF2e integration applies the 10-foot rea
 alternating diagonals it takes one space off a path with more than one diagonal.
 
 ```js
-api.distance(grid, tokenA, tokenB, (grid, path) => (path.diagonals > 1 ? path.distance - grid.distance : path.distance));
+api.distance(grid, tokenA.document, tokenB.document, (grid, path) => (path.diagonals > 1 ? path.distance - grid.distance : path.distance));
 ```

@@ -69,7 +69,14 @@ pub fn restriction_seen_from(sense: u8, threshold: f64, attenuation: bool, dista
 }
 
 /// One-way barriers apply by the way the source crosses them, as core does (edgeDirectionMode NORMAL).
-pub fn barrier_restriction_seen_from(barriers: &[usize], pool: &[Barrier], type_index: usize, is_entering: bool, distance_to_barrier: &mut impl FnMut() -> f64, sight: &SourceSight) -> Option<Restriction> {
+pub fn barrier_restriction_seen_from(
+	barriers: &[usize],
+	pool: &[Barrier],
+	type_index: usize,
+	is_entering: bool,
+	distance_to_barrier: &mut impl FnMut() -> f64,
+	sight: &SourceSight,
+) -> Option<Restriction> {
 	let mut kind = None;
 	let mut reach = f64::INFINITY;
 	for &index in barriers {
@@ -90,4 +97,3 @@ pub fn barrier_restriction_seen_from(barriers: &[usize], pool: &[Barrier], type_
 	}
 	(reach != f64::INFINITY).then_some(Restriction { kind: RestrictionKind::Normal, reach })
 }
-

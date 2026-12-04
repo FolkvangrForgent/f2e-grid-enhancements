@@ -26,7 +26,9 @@ export function ringCornersKept(corners, tolerance, splitStart, splitEnd) {
 				farthest = index;
 			}
 		}
-		if (farthest < 0) continue;
+		if (farthest < 0) {
+			continue;
+		}
 		kept.add(farthest);
 		runs.push([from, farthest], [farthest, to]);
 	}

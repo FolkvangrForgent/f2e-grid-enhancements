@@ -82,7 +82,13 @@ impl Query<'_> {
 		if wall.edge_direction != 0 {
 			// Edge#orientPoint of the ray's origin
 			let orientation = (wall.start[1] - self.origin[1]) * (wall.end[0] - self.origin[0]) - (wall.start[0] - self.origin[0]) * (wall.end[1] - self.origin[1]);
-			let origin_side = if orientation == 0.0 { 0 } else if orientation < 0.0 { 1 } else { 2 };
+			let origin_side = if orientation == 0.0 {
+				0
+			} else if orientation < 0.0 {
+				1
+			} else {
+				2
+			};
 			let is_from_facing_side = origin_side == wall.edge_direction;
 			direction = if is_from_facing_side { CrossedDirection::Away } else { CrossedDirection::Towards };
 			if self.edge_direction_mode != EdgeDirectionMode::Both && (self.edge_direction_mode == EdgeDirectionMode::Normal) == is_from_facing_side {
