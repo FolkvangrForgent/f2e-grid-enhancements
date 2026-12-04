@@ -65,6 +65,16 @@ function decodePieces(output) {
 	return pieces;
 }
 
+// What follows the lit paths in the lit floors' output: each floor's lit part with its drop below the source (as the mesher
+// reads it, crate/mesh-codec.js).
+export function floorDropsOf(encodedLit) {
+	let offset = 1;
+	for (let path = 0; path < encodedLit[0]; path++) {
+		offset += 1 + 2 * encodedLit[offset];
+	}
+	return offset < encodedLit.length ? encodedLit.subarray(offset) : null;
+}
+
 export function piecesCutToLitFloors(points, encodedLit) {
 	return loaders.callWasm(exports => {
 		buffers.writeInputParts(exports, [1, points.length / 2, points, encodedLit]);

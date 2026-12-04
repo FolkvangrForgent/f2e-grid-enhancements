@@ -54,6 +54,7 @@ export const areWallsOff = config => config.edgeTypes?.wall === false || config.
 export function cutToLitFloors(polygon) {
 	polygon.holes = null;
 	polygon.islands = null;
+	polygon.floorDrops = null;
 	if (polygon.points.length < 6) {
 		return;
 	}
@@ -79,6 +80,7 @@ export function cutToLitFloors(polygon) {
 		);
 		const cutPieces = floorsCodec.piecesCutToLitFloors(polygon.points, encodedLit);
 		polygonHoles.setPieces(polygon, mainPieceFirst(cutPieces, origin));
+		polygon.floorDrops = floorsCodec.floorDropsOf(encodedLit);
 	} catch (error) {
 		failedPolygons.add(polygon);
 		logs.error("could not draw a source from barriers; using core's sweep", error);

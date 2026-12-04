@@ -10,12 +10,14 @@
 // - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
 //   shape-validity.js), so core's requests to initialize every source cost little.
 // - A sound source's shape is a plain circle (sound.js).
+// - A light's bright and dim radii, falloff and animation measure distance in 3D, to the floor it lights (light-shaders.js).
 // - Shapes, with their holes and islands, are meshed in the crate (visualizer/mesh.js) rather than by core's PolygonMesher,
 //   whenever the WebAssembly is loaded.
 
 import * as loaders from '../crate/loader.js';
 import * as sync from '../sync/index.js';
 import * as light from './light.js';
+import * as lightShaders from './light-shaders.js';
 import * as mode from './mode.js';
 import * as shapeValidity from './shape-validity.js';
 import * as sound from './sound.js';
@@ -104,9 +106,19 @@ function lightSourceClass(Base) {
 			return loaders.isWasmReady() ? light.testLightPoint(this, point) : super.testPoint(point);
 		}
 
+		// every layer's shader measures its distance in 3D, by the drops its mesh carries (zero where none are known)
+		_configureShaders() {
+			const shaders = super._configureShaders();
+			for (const layer in shaders) {
+				shaders[layer] = lightShaders.shaderIn3d(shaders[layer]);
+			}
+			return shaders;
+		}
+
 		_updateGeometry() {
 			if (!mesh.updateSourceGeometry(this, this.shape)) {
 				super._updateGeometry();
+				mesh.addZeroDrops(this._geometry);
 			}
 		}
 	};

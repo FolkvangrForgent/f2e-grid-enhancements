@@ -12,9 +12,14 @@ mod shadows;
 mod visibility;
 
 use crate::geometry::Path;
-pub use lit::SNAP_SCALE;
+pub use lit::{FloorLit, SNAP_SCALE};
 
 /// The lit paths of a lighting input: every floor lit and the results united.
 pub fn lit_floors_from(data: &[f64]) -> Vec<Path> {
+	lit::light(&prepare::prepare(data)).0
+}
+
+/// The lit paths, with each floor's lit part and its drop below the source.
+pub fn lit_floors_with_drops(data: &[f64]) -> (Vec<Path>, Vec<FloorLit>) {
 	lit::light(&prepare::prepare(data))
 }

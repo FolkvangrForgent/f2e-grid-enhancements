@@ -7,7 +7,8 @@
 //   walls are off for the shape, and when the cut fails.
 // - What the cut leaves can have holes (shadows inside the lit area) and islands (lit areas beyond a shadow): they are kept
 //   on the polygon (polygonHoles.setPieces), copied by clone, constrained by applyConstraint, tested by contains, and drawn by
-//   masks and meshes.
+//   masks and meshes. So are the lit floors' drops below the source (floorDrops), which a light's mesh carries so that its
+//   shaders measure distance in 3D (light-shaders.js).
 // - Collisions are tested by the raycast (collision.js), with wall heights, levels and region barriers, whenever the
 //   WebAssembly is loaded, whatever the mode.
 //
@@ -29,6 +30,8 @@ export class RaycastPolygon extends ClockwiseSweepPolygon {
 	islands = null;
 	/** Swept without walls and cut to the lit floors. */
 	isCutByBarriers = false;
+	/** The lit floors' drops below the source, for meshing the light in 3D (crate/mesh-codec.js), or null. */
+	floorDrops = null;
 
 	static create(origin, config = {}) {
 		const polygon = super.create(origin, config);
@@ -71,6 +74,7 @@ export class RaycastPolygon extends ClockwiseSweepPolygon {
 		copy.holes = this.holes;
 		copy.islands = this.islands;
 		copy.isCutByBarriers = this.isCutByBarriers;
+		copy.floorDrops = this.floorDrops;
 		return copy;
 	}
 

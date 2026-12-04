@@ -19,7 +19,8 @@ export function pieceParts(shape) {
 	return parts;
 }
 
-export const meshInputParts = (shape, {offset, depthOuter = 0, depthInner = 1, normalize = false, x = 0, y = 0, radius = 1}) => [
+// floorDrops: the lit floors' drops below the source (crate/floors-codec.js floorDropsOf), or null for none.
+export const meshInputParts = (shape, {offset, depthOuter = 0, depthInner = 1, normalize = false, x = 0, y = 0, radius = 1, dropRadius = radius, floorDrops = null}) => [
 	offset,
 	depthOuter,
 	depthInner,
@@ -27,7 +28,9 @@ export const meshInputParts = (shape, {offset, depthOuter = 0, depthInner = 1, n
 	x,
 	y,
 	radius,
-	...pieceParts(shape)
+	dropRadius,
+	...pieceParts(shape),
+	floorDrops ?? 0
 ];
 
 // The input as one Float64Array, for a worker.
@@ -50,19 +53,21 @@ export function encodeMeshInput(shape, options) {
 	return encoded;
 }
 
-// {vertices, depths, indices} as the typed arrays a PIXI geometry takes (16-bit indices while they fit); null for nothing.
+// {vertices, depths, drops, indices} as the typed arrays a PIXI geometry takes (16-bit indices while they fit); null for nothing.
 export function decodeMesh(output) {
 	if (!output.length) {
 		return null;
 	}
 	const vertexCount = output[0];
 	const depthsStart = 1 + 2 * vertexCount;
-	const indicesStart = depthsStart + vertexCount + 1;
-	const indexCount = output[depthsStart + vertexCount];
+	const dropsStart = depthsStart + vertexCount;
+	const indicesStart = dropsStart + vertexCount + 1;
+	const indexCount = output[dropsStart + vertexCount];
 	const IndexArray = vertexCount > 65535 ? Uint32Array : Uint16Array;
 	return {
 		vertices: Float32Array.from(output.subarray(1, depthsStart)),
-		depths: Float32Array.from(output.subarray(depthsStart, depthsStart + vertexCount)),
+		depths: Float32Array.from(output.subarray(depthsStart, dropsStart)),
+		drops: Float32Array.from(output.subarray(dropsStart, dropsStart + vertexCount)),
 		indices: IndexArray.from(output.subarray(indicesStart, indicesStart + indexCount))
 	};
 }

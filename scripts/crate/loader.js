@@ -4,7 +4,7 @@
 const WASM_URL = new URL('../../wasm/f2e_grid.wasm', import.meta.url);
 // The crate's ABI_VERSION (wasm/src/ffi/mod.rs): the version of every buffer layout these scripts and the crate exchange.
 // Bump both together whenever a layout changes.
-const CRATE_ABI_VERSION = 7;
+const CRATE_ABI_VERSION = 8;
 const REBUILD_HINT = 'rebuild the module with npm run build';
 
 // status: 'loading', 'ready', or 'failed: ...'. module is kept for the floor lighting's workers.
