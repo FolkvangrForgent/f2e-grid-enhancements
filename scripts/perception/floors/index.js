@@ -4,7 +4,7 @@ import * as sceneStore from '../../crate/scene-store.js';
 import * as sourceUpload from '../../crate/source-upload.js';
 import * as documentChanges from '../../documents/document-changes.js';
 import * as restrictions from '../../documents/restrictions.js';
-import * as redraw from './redraw.js';
+import * as shapeValidity from '../shape-validity.js';
 import * as workers from './workers.js';
 
 // Every top or bottom barrier (a region face with a core surface or a Define Barrier
@@ -137,18 +137,21 @@ async function runJob(sourceKey, job, {scene, litAreas, cacheKey, encodedInput, 
 	}
 }
 
-// While a source's token animates, core initializes the source again every frame, which picks up this result, so it is only
-// initialized again for it (once the animation is over) if nothing asked for the source since.
+// A source whose new floor lighting arrived is made again on the next frame and finds its result in the cache (or its latest,
+// while it moves on); its shape alone changes, so nothing else is made again. While its token animates, core initializes the
+// source again every frame, which picks up this result, so it is only made again for it (once the animation is over) if
+// nothing asked for the source since.
 function redrawWhenStill(sourceKey, request, pointSource) {
+	const redraw = () => pointSource && shapeValidity.markSourceChanged(pointSource);
 	const animations = pointSource?.object?.animationContexts;
 	if (!animations?.size) {
-		redraw.redrawSourceNextFrame(pointSource);
+		redraw();
 		return;
 	}
 	const animationsEnded = [...animations.values()].map(context => context.chain.at(-1)?.promise ?? context.promise);
 	Promise.all(animationsEnded).then(() => {
 		if (latestRequestBySource.get(sourceKey) === request) {
-			redraw.redrawSourceNextFrame(pointSource);
+			redraw();
 		}
 	});
 }

@@ -7,14 +7,16 @@
 //   whose reach changes has the sources around it made again instead (cuttingReach).
 // - Points are tested by the raycast (testPoint), with wall heights, levels and region barriers, whenever the WebAssembly is
 //   loaded.
+// - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
+//   shape-validity.js), so core's requests to initialize every source cost little.
 // - A sound source's shape is a plain circle (sound.js).
 // - Shapes with holes and islands are meshed whole (visualizer/mesh.js).
 
 import * as loaders from '../crate/loader.js';
 import * as sync from '../sync/index.js';
-import * as barrierRedraw from './barrier-redraw.js';
 import * as light from './light.js';
 import * as mode from './mode.js';
+import * as shapeValidity from './shape-validity.js';
 import * as sound from './sound.js';
 import * as mesh from './visualizer/mesh.js';
 
@@ -33,25 +35,56 @@ function cuttingReach(source) {
 	};
 }
 
-// What every subclass shares: new data recorded for the caches, and a cutting source's change of reach passed on.
+// What every subclass shares: shapes kept while nothing they depend on changed, new data recorded for the caches, and a
+// cutting source's change of reach passed on, whether made again, added (core adds a placeable's source after making it) or
+// removed.
 const SourceMixin = Base =>
 	class extends Base {
 		initialize(data = {}, options = {}) {
-			const isActive = mode.isActive();
-			const before = isActive ? cuttingReach(this) : null;
-			const result = super.initialize(data, options);
+			// recorded as made before its change of reach is passed on, which can need it made again
+			const result = this.#passingOnChangeOfReach(() => {
+				const madeBefore = this.updateId;
+				const initialized = super.initialize(data, options);
+				if (this.updateId !== madeBefore) {
+					shapeValidity.recordShapeMade(this);
+				}
+				return initialized;
+			});
 			if (!foundry.utils.isEmpty(data)) {
 				sync.recordSourceInitialization(this);
 			}
+			return result;
+		}
+
+		add() {
+			return this.#passingOnChangeOfReach(() => super.add());
+		}
+
+		remove() {
+			return this.#passingOnChangeOfReach(() => super.remove());
+		}
+
+		#passingOnChangeOfReach(change) {
+			const isActive = mode.isActive();
+			const before = isActive ? cuttingReach(this) : null;
+			const result = change();
 			if (isActive) {
 				const after = cuttingReach(this);
 				if (before?.signature !== after?.signature) {
-					// an unbounded reach changes everything
+					// An unbounded reach changes everything. The source itself is made again too: core makes it from its document's
+					// update before the hooks that update the source volumes it is cut by.
 					const rectangles = [before, after].filter(Boolean).map(reach => reach.rectangle);
-					barrierRedraw.redrawSourcesNear(rectangles.every(Boolean) ? rectangles : null, {lighting: true, vision: true});
+					shapeValidity.markChanged(rectangles.every(Boolean) ? rectangles : null, {lighting: true, vision: true});
 				}
 			}
 			return result;
+		}
+
+		_couldShapesChange(changes) {
+			if (!mode.isActive()) {
+				return super._couldShapesChange(changes);
+			}
+			return !foundry.utils.isEmpty(changes) || shapeValidity.needsNewShape(this);
 		}
 	};
 

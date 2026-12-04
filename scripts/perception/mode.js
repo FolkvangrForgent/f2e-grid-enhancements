@@ -5,6 +5,7 @@
 
 import * as loaders from '../crate/loader.js';
 import * as settings from '../foundry/setting.js';
+import * as shapeValidity from './shape-validity.js';
 
 const SETTING_KEY = 'general.visualization.realistic-perception';
 
@@ -29,10 +30,8 @@ export const isActive = () => isOn() && loaders.isWasmReady();
 
 export const onChange = listener => settings.listen(SETTING_KEY, listener);
 
-// Every vision, light and sound source made again (core merges the requests of a frame). Before the canvas exists (the
-// WebAssembly can load first) there is nothing to make again.
+// Every vision, light and sound source made again with a new shape (core merges the requests of a frame). Before the canvas
+// exists (the WebAssembly can load first) there is nothing to make again.
 export function reinitializeSources() {
-	if (globalThis.canvas?.ready) {
-		canvas.perception.update({initializeVision: true, initializeLighting: true, initializeSounds: true});
-	}
+	shapeValidity.markEverythingChanged();
 }

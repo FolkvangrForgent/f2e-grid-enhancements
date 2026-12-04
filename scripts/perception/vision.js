@@ -2,40 +2,18 @@ import * as loaders from '../crate/loader.js';
 import * as levelDocuments from '../documents/levels.js';
 import * as patches from '../foundry/patch.js';
 import * as raycast from '../raycast/index.js';
-import * as barrierRedraw from './barrier-redraw.js';
 import * as collision from './collision.js';
 import * as mode from './mode.js';
 
-function reinitializeSourcesOnWallChanges() {
-	// In 3D mode only the sources whose shapes reach the wall are initialized again, on the viewed level and those visible from
-	// it (core initializes every one, and vision only for the viewed level's walls, while vision here includes walls from
-	// connected levels). Otherwise core's, with vision initialized for connected levels' walls too.
-	patches.add('CONFIG.Wall.documentClass.prototype._onEdgeChange', (wrapped, wall, level, newEdge, priorEdge, changedTypes) => {
-		if (!mode.isActive()) {
-			const result = wrapped(level, newEdge, priorEdge, changedTypes);
-			if (mode.isOn() && changedTypes.has('sight') && level.isVisible && !level.isView) {
-				canvas.perception.update({initializeVision: true});
+// While a token's drag preview has vision, the real token's vision is hidden so only the preview's shows: the visibility
+// group (CONFIG.Canvas.groups.visibility), subclassed from whatever the system set.
+function visibilityGroupClass(Base) {
+	return class F2eCanvasVisibility extends Base {
+		refreshVisibility() {
+			if (!mode.isOn() || !canvas.effects.visionSources) {
+				return super.refreshVisibility();
 			}
-			return result;
-		}
-		const result = barrierRedraw.withoutInitializingEverySource(() => wrapped(level, newEdge, priorEdge, changedTypes));
-		if (level.isView || level.isVisible) {
-			const rectangles = [newEdge, priorEdge].filter(Boolean).map(barrierRedraw.edgeBounds);
-			barrierRedraw.redrawSourcesNear(rectangles, {
-				lighting: changedTypes.has('light') || changedTypes.has('darkness'),
-				vision: changedTypes.has('sight'),
-				sounds: changedTypes.has('sound')
-			});
-		}
-		return result;
-	});
-}
-
-// While a token's drag preview has vision, the real token's vision is hidden so only the preview's shows.
-function hideRealVisionDuringDragPreview() {
-	patches.addWhile(mode.isOn, 'foundry.canvas.groups.CanvasVisibility.prototype.refreshVisibility', (wrapped, visibility, ...args) => {
-		const hiddenRealSources = [];
-		if (canvas.effects.visionSources) {
+			const hiddenRealSources = [];
 			for (const visionSource of canvas.effects.visionSources) {
 				if (visionSource.isPreview) {
 					const realVisionSource = canvas.effects.visionSources.get(visionSource.sourceId.replace(/\.preview$/, ''));
@@ -45,15 +23,15 @@ function hideRealVisionDuringDragPreview() {
 					}
 				}
 			}
-		}
-		try {
-			return wrapped(...args);
-		} finally {
-			for (const realVisionSource of hiddenRealSources) {
-				delete realVisionSource.hasActiveLayer;
+			try {
+				return super.refreshVisibility();
+			} finally {
+				for (const realVisionSource of hiddenRealSources) {
+					delete realVisionSource.hasActiveLayer;
+				}
 			}
 		}
-	});
+	};
 }
 
 function detectThroughRaycast() {
@@ -116,9 +94,12 @@ function detectThroughRaycast() {
 
 export function install() {
 	Hooks.once('init', () => {
-		reinitializeSourcesOnWallChanges();
-		hideRealVisionDuringDragPreview();
 		// not tied to the visualization setting, like sound
 		detectThroughRaycast();
+	});
+	// after the system's init, so a class it set is the base
+	Hooks.once('setup', () => {
+		const visibility = CONFIG.Canvas.groups.visibility;
+		visibility.groupClass = visibilityGroupClass(visibility.groupClass);
 	});
 }

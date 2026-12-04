@@ -55,16 +55,14 @@ function sourceData(document, level) {
 // A replica and the data it was last initialized with (JSON), so only one whose data changed is initialized again.
 const signatureBySourceId = new Map();
 
-// What core asks of perception when one source changes (AmbientLight#initializeLightSource): its lighting and vision drawn
-// again, and every source made again only if it makes edges (a darkness, a priority light) before or after.
+// What perception is asked for when one replica changes: its lighting and vision, or its sound, drawn again. Replicas exist
+// only with 3D mode on, where no source makes edges (perception/sources.js): a darkness or priority light has the sources it cuts
+// made again itself.
 function perceptionFlagsFor(replica, flags) {
 	if (replica.constructor.sourceType === 'sound') {
 		flags.refreshSounds = true;
-		return;
-	}
-	flags.refreshLighting = flags.refreshVision = true;
-	if (replica.requiresEdges) {
-		flags.initializeLighting = flags.initializeVision = true;
+	} else {
+		flags.refreshLighting = flags.refreshVision = true;
 	}
 }
 
