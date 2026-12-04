@@ -30,6 +30,26 @@ export const meshInputParts = (shape, {offset, depthOuter = 0, depthInner = 1, n
 	...pieceParts(shape)
 ];
 
+// The input as one Float64Array, for a worker.
+export function encodeMeshInput(shape, options) {
+	const parts = meshInputParts(shape, options);
+	let length = 0;
+	for (const part of parts) {
+		length += typeof part === 'number' ? 1 : part.length;
+	}
+	const encoded = new Float64Array(length);
+	let offset = 0;
+	for (const part of parts) {
+		if (typeof part === 'number') {
+			encoded[offset++] = part;
+		} else {
+			encoded.set(part, offset);
+			offset += part.length;
+		}
+	}
+	return encoded;
+}
+
 // {vertices, depths, indices} as the typed arrays a PIXI geometry takes (16-bit indices while they fit); null for nothing.
 export function decodeMesh(output) {
 	if (!output.length) {

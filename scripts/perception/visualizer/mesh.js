@@ -4,6 +4,8 @@
 import * as loaders from '../../crate/loader.js';
 import * as meshCodec from '../../crate/mesh-codec.js';
 import * as logs from '../../foundry/log.js';
+import * as workers from '../floors/workers.js';
+import * as shapeValidity from '../shape-validity.js';
 
 // The geometry for a shape, as the source's _updateGeometry needs it: offset for its soft edge, normalized to its radius.
 export function meshOptions(source, shape) {
@@ -30,15 +32,38 @@ export function setSourceGeometry(source, shape, mesh) {
 	}
 }
 
+// Shapes with at most this many points are meshed at once: a worker's round trip is not worth it.
+const MAX_POINTS_MESHED_AT_ONCE = 256;
+
+// Each shape's mesh, for the options it was made with.
+const meshByShape = new WeakMap();
+
+const meshKey = ({offset, x, y, radius}) => `${offset}|${x}|${y}|${radius}`;
+const pointCount = shape =>
+	[shape, ...(shape.islands ?? [])].reduce((count, piece) => count + piece.points.length / 2 + (piece.holes ?? []).reduce((holes, hole) => holes + hole.points.length / 2, 0), 0);
+const drawnShapeOf = source => source._visualShape ?? source.shape;
+
 // Meshes the source's shape and sets its geometry; false when the crate cannot (not loaded, a zero radius, nothing left to
-// mesh, or it failed), for core's mesher to.
+// mesh, or it failed), for core's mesher to. A large shape is meshed in the workers while they are up: until its mesh
+// arrives the shape shows meshed without its soft edge, which needs no insets, and then the source's geometry is made again
+// (shape-validity.js).
 export function updateSourceGeometry(source, shape) {
 	if (!loaders.isWasmReady() || !shape?.points || !(shape.config?.radius > 0)) {
 		return false;
 	}
-	let mesh;
+	const options = meshOptions(source, shape);
+	const key = meshKey(options);
+	let mesh = meshByShape.get(shape)?.key === key ? meshByShape.get(shape).mesh : null;
 	try {
-		mesh = meshCodec.meshShape(shape, meshOptions(source, shape));
+		if (!mesh && options.offset && workers.areFloorsWorkersReady() && pointCount(shape) > MAX_POINTS_MESHED_AT_ONCE) {
+			queueWorkerMesh(source, {shape, options, key});
+			mesh = meshCodec.meshShape(shape, {...options, offset: 0});
+		} else if (!mesh) {
+			mesh = meshCodec.meshShape(shape, options);
+			if (mesh) {
+				meshByShape.set(shape, {key, mesh});
+			}
+		}
 	} catch (error) {
 		logs.warn('could not mesh a source; using core', error);
 		return false;
@@ -48,6 +73,44 @@ export function updateSourceGeometry(source, shape) {
 	}
 	setSourceGeometry(source, shape, mesh);
 	return true;
+}
+
+// One mesh job running per source and the newest waiting; older waiting ones are dropped, since only its latest shape matters.
+const jobsBySource = new WeakMap();
+
+function queueWorkerMesh(source, task) {
+	let job = jobsBySource.get(source);
+	if (!job) {
+		jobsBySource.set(source, (job = {running: false, next: null}));
+	}
+	if (job.running) {
+		job.next = task;
+		return;
+	}
+	runWorkerMesh(source, job, task);
+}
+
+async function runWorkerMesh(source, job, {shape, options, key}) {
+	job.running = true;
+	try {
+		const mesh = meshCodec.decodeMesh(await workers.meshInWorkers(meshCodec.encodeMeshInput(shape, options)));
+		if (mesh) {
+			meshByShape.set(shape, {key, mesh});
+			// only for the shape it still shows
+			if (drawnShapeOf(source) === shape) {
+				shapeValidity.markGeometryChanged(source);
+			}
+		}
+	} catch (error) {
+		logs.warn('a worker could not mesh a source', error);
+	} finally {
+		job.running = false;
+		const waiting = job.next;
+		job.next = null;
+		if (waiting && drawnShapeOf(source) === waiting.shape && workers.areFloorsWorkersReady()) {
+			runWorkerMesh(source, job, waiting);
+		}
+	}
 }
 
 // The layout core's mesher makes (PolygonMesher, not interleaved): updated in place when the source has one.

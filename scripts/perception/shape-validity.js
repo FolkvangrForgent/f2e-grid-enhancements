@@ -8,6 +8,8 @@
 //   made again, a vision source by its line of sight;
 // - with a darkness or priority light changing within its reach, since their volumes cut it (documents/source-volumes.js);
 // - when its floor lighting arrives from the workers (floors/index.js);
+//
+// and its geometry alone is made again when its mesh arrives from the workers (visualizer/mesh.js);
 // - with everything else (the mode switched, a level changed), for every source.
 //
 // Each change is numbered and kept with where it happened; a source remembers the number it was last made at, and is made
@@ -32,6 +34,7 @@ let everythingChangedAt = 0;
 const changes = [];
 const madeAtBySource = new WeakMap();
 const sourcesToMakeAgain = new WeakSet();
+const geometriesToMakeAgain = new WeakSet();
 
 const senseOf = source => SENSE_BY_SOURCE_TYPE[source.constructor.sourceType];
 
@@ -73,6 +76,16 @@ export function markEverythingChanged() {
 export function markSourceChanged(source) {
 	sourcesToMakeAgain.add(source);
 	requestInitialization({[senseOf(source)]: true});
+}
+
+export function markGeometryChanged(source) {
+	geometriesToMakeAgain.add(source);
+	requestInitialization({[senseOf(source)]: true});
+}
+
+// Whether the source's geometry is to be made again, which this answers once.
+export function takeGeometryChange(source) {
+	return geometriesToMakeAgain.delete(source);
 }
 
 // Called once a source's shape is made.

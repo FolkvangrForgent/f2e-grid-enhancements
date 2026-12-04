@@ -46,8 +46,13 @@ const SourceMixin = Base =>
 			const result = this.#passingOnChangeOfReach(() => {
 				const madeBefore = this.updateId;
 				const initialized = super.initialize(data, options);
+				// a new mesh for the shape it kept is set by configuring it again, as core does after making a shape; one made
+				// anew is meshed anew
+				const isGeometryChanged = shapeValidity.takeGeometryChange(this);
 				if (this.updateId !== madeBefore) {
 					shapeValidity.recordShapeMade(this);
+				} else if (isGeometryChanged && this.attached && !this.data.disabled) {
+					this._configure({});
 				}
 				return initialized;
 			});
@@ -151,6 +156,24 @@ function soundSourceClass(Base) {
 	};
 }
 
+// The effects group (CONFIG.Canvas.groups.effects), subclassed from whatever the system set. Core initializes a light with a
+// priority only along with darkness (initializePriorityLightSources, for its edges): with no darkness on the scene it would
+// never be made again for a barrier change near it.
+function effectsGroupClass(Base) {
+	return class F2eEffectsCanvasGroup extends Base {
+		initializeLightSources() {
+			super.initializeLightSources();
+			if (mode.isActive() && !this.darknessSources.size) {
+				for (const source of this.lightSources) {
+					if (source.priority > 0) {
+						source.initialize();
+					}
+				}
+			}
+		}
+	};
+}
+
 export function install() {
 	// after the system's init, so a class it set is the base
 	Hooks.once('setup', () => {
@@ -159,5 +182,6 @@ export function install() {
 		canvasConfig.darknessSourceClass = darknessSourceClass(canvasConfig.darknessSourceClass);
 		canvasConfig.visionSourceClass = visionSourceClass(canvasConfig.visionSourceClass);
 		canvasConfig.soundSourceClass = soundSourceClass(canvasConfig.soundSourceClass);
+		canvasConfig.groups.effects.groupClass = effectsGroupClass(canvasConfig.groups.effects.groupClass);
 	});
 }

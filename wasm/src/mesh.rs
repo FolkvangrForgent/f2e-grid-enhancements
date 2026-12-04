@@ -68,15 +68,15 @@ pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions) -> Option<Mesh> {
 		if pass_count == 0 { 1.0 } else { options.depth_outer + (options.depth_inner - options.depth_outer) * (pass as f64 / pass_count as f64) }
 	};
 	let mut passes: Vec<Vec<Vec<Contour>>> = vec![shapes];
-	if pass_count > 0 {
-		let style = OutlineStyle::new(-options.offset.abs() / pass_count as f64).line_join(LineJoin::Miter(MITER_MIN_ANGLE));
-		for _ in 0..pass_count {
-			let inset = crate::profile::timed("  mesh offset", || passes.last().unwrap().outline(&style));
-			if inset.is_empty() {
-				break;
-			}
-			passes.push(inset);
+	// Each pass is inset from the shape itself, by its share of the offset: insetting the previous pass instead (as core's mesher
+	// does) compounds the points each inset adds where it bevels a gentle turn.
+	for pass in 1..=pass_count {
+		let style = OutlineStyle::new(-options.offset.abs() * pass as f64 / pass_count as f64).line_join(LineJoin::Miter(MITER_MIN_ANGLE));
+		let inset = crate::profile::timed("  mesh offset", || passes[0].outline(&style));
+		if inset.is_empty() {
+			break;
 		}
+		passes.push(inset);
 	}
 	let depth_by_vertex: Vec<HashMap<(i64, i64), f64>> =
 		passes.iter().enumerate().map(|(pass, shapes)| shapes.iter().flatten().flatten().map(|point| (vertex_key(*point), pass_depth(pass))).collect()).collect();
