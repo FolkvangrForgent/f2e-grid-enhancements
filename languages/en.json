@@ -32,6 +32,16 @@
 						"smoothing-hint": "How much the outline is smoothed. 0 is unsmoothed.",
 						"threshold-hint": "How opaque a pixel must be to count. 0 is the tile rectangle."
 					}
+				},
+				"levels": {
+					"create": "Create Shape from Levels",
+					"level": "Level",
+					"image": "Image",
+					"background": "Background",
+					"foreground": "Foreground",
+					"none": "No level in this scene has a background or foreground image.",
+					"empty": "The level's image has no opaque area at this threshold.",
+					"threshold-hint": "How opaque a pixel must be to count, starting at the image's own Alpha Threshold. 0 is the whole image."
 				}
 			},
 			"behavior": {
