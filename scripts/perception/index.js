@@ -1,10 +1,10 @@
 import * as loaders from '../crate/loader.js';
-import * as collision from './collision.js';
 import * as exposure from './exposure.js';
 import * as footprint from './footprint.js';
 import * as light from './light.js';
 import * as sourceReplicas from './source-replicas.js';
 import * as mode from './mode.js';
+import * as raycastPolygons from './raycast-polygon.js';
 import * as sound from './sound.js';
 import * as surfaceReveal from './surface-reveal.js';
 import * as vision from './vision.js';
@@ -12,7 +12,7 @@ import * as visualizer from './visualizer/index.js';
 
 export function install() {
 	Hooks.once('init', mode.register);
-	collision.install();
+	raycastPolygons.install();
 	exposure.install();
 	footprint.install();
 	light.install();

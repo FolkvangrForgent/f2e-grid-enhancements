@@ -44,10 +44,6 @@ export function mainPieceFirst(cutPieces, origin) {
 
 export const TYPES_DRAWN_FROM_BARRIERS = new Set(['light', 'darkness', 'sight', 'sound']);
 
-// Marks a polygon config as drawn from barriers: a Symbol, so it cannot clash with core's fields or another module's (core's
-// deepClone leaves it out of a clone's config; the clone patch in index.js copies it over).
-export const CUT_BY_BARRIERS_CONFIG_KEY = Symbol('f2e-grid-enhancements.cutByBarriers');
-
 // The polygons the cut failed on, drawn again with core's sweep.
 export const failedPolygons = new WeakSet();
 

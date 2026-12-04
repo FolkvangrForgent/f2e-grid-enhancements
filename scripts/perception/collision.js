@@ -4,7 +4,6 @@
 // boundaries as core's boundary edges.
 
 import * as loaders from '../crate/loader.js';
-import * as patches from '../foundry/patch.js';
 import * as raycast from '../raycast/index.js';
 
 // ClockwiseSweepPolygon#_determineEdgeTypes
@@ -122,34 +121,23 @@ function collisionsOf(scene, from, to, config, stop) {
 	return collisions;
 }
 
-export function install() {
-	Hooks.once('init', () => {
-		// The modes answer as core's do: any, a boolean; closest, the nearest collision or null; all, every collision, nearest
-		// first. Collisions are PolygonVertex points with `_distance` the fraction of the way along, as core gives them. Every
-		// type's backend is the same class unless a system replaces one, so each distinct backend is patched once.
-		const patchedBackends = new Set();
-		for (const type of CONST.EDGE_RESTRICTION_TYPES) {
-			const backend = CONFIG.Canvas.polygonBackends[type];
-			if (!backend || patchedBackends.has(backend)) {
-				continue;
-			}
-			patchedBackends.add(backend);
-			patches.addWhile(loaders.isWasmReady, `CONFIG.Canvas.polygonBackends.${type}.testCollision`, (wrapped, polygonClass, origin, destination, config = {}) => {
-				const {mode = 'all', type: rayType, level} = config;
-				const originElevation = origin.elevation ?? destination.elevation;
-				if (!CONST.EDGE_RESTRICTION_TYPES.includes(rayType) || typeof originElevation !== 'number') {
-					return wrapped(origin, destination, config);
-				}
-				// core measures between whole pixels
-				const from = {x: Math.round(origin.x), y: Math.round(origin.y), elevation: originElevation};
-				const to = {x: Math.round(destination.x), y: Math.round(destination.y), elevation: destination.elevation ?? originElevation};
-				const collisions = collisionsOf(level?.parent ?? canvas.scene, from, to, config, mode !== 'all');
-				if (mode === 'any') {
-					return collisions.length > 0;
-				}
-				const vertices = collisions.map(collision => foundry.canvas.geometry.edges.PolygonVertex.fromPoint(collision.point, {distance: collision.t}));
-				return mode === 'closest' ? (vertices[0] ?? null) : vertices;
-			});
-		}
-	});
+// A backend's testCollision answered by the raycast (perception/raycast-polygon.js). The modes answer as core's do: any, a
+// boolean; closest, the nearest collision or null; all, every collision, nearest first. Collisions are PolygonVertex points
+// with `_distance` the fraction of the way along, as core gives them. Undefined when the raycast cannot answer it (no
+// restriction type, no elevation, or the WebAssembly not loaded), for core's sweep to.
+export function testCollision(origin, destination, config = {}) {
+	const {mode = 'all', type: rayType, level} = config;
+	const originElevation = origin.elevation ?? destination.elevation;
+	if (!loaders.isWasmReady() || !CONST.EDGE_RESTRICTION_TYPES.includes(rayType) || typeof originElevation !== 'number') {
+		return undefined;
+	}
+	// core measures between whole pixels
+	const from = {x: Math.round(origin.x), y: Math.round(origin.y), elevation: originElevation};
+	const to = {x: Math.round(destination.x), y: Math.round(destination.y), elevation: destination.elevation ?? originElevation};
+	const collisions = collisionsOf(level?.parent ?? canvas.scene, from, to, config, mode !== 'all');
+	if (mode === 'any') {
+		return collisions.length > 0;
+	}
+	const vertices = collisions.map(collision => foundry.canvas.geometry.edges.PolygonVertex.fromPoint(collision.point, {distance: collision.t}));
+	return mode === 'closest' ? (vertices[0] ?? null) : vertices;
 }
