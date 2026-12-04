@@ -120,8 +120,9 @@ export function testGridPoint(source, point) {
 	return gridDistance(source, {x: center.x, y: center.y, elevation: point.elevation ?? source.data.elevation ?? 0}) <= 1 + 1e-9;
 }
 
-// The Grid Spaces checkbox, after the light's attenuation in its ambient light's or token's sheet; disabled while an animation
-// is chosen. prefix: where the light's data is in the form (config for an ambient light, light for a token).
+// The Grid Spaces checkbox, after the light's attenuation in its ambient light's or token's sheet, greyed out and disabled
+// while it would have no effect: an animation chosen, or the scene gridless. prefix: where the light's data is in the form
+// (config for an ambient light, light for a token).
 function addCheckbox(sheet, element, prefix) {
 	const name = `flags.f2e-grid-enhancements.${FLAG}`;
 	const attenuation = element.querySelector(`[name="${prefix}.attenuation"]`)?.closest('.form-group');
@@ -131,15 +132,24 @@ function addCheckbox(sheet, element, prefix) {
 	const field = new foundry.data.fields.BooleanField({label: 'f2e-grid-enhancements.general.light.grid-spaces', hint: 'f2e-grid-enhancements.general.light.grid-spaces-hint'});
 	const group = field.toFormGroup({localize: true}, {name, value: !!sheet.document.getFlag('f2e-grid-enhancements', FLAG)});
 	attenuation.after(group);
-	const animation = element.querySelector(`[name="${prefix}.animation.type"]`);
 	const checkbox = group.querySelector(`[name="${name}"]`);
-	if (animation && checkbox) {
-		const update = () => {
-			checkbox.disabled = !!animation.value;
-		};
-		animation.addEventListener('change', update);
-		update();
-	}
+	const animation = element.querySelector(`[name="${prefix}.animation.type"]`);
+	// a prototype token has no scene: only its animation counts
+	const scene = sheet.document.documentName === 'Token' || sheet.document.documentName === 'AmbientLight' ? sheet.document.parent : null;
+	const isGridless = scene ? scene.grid.type === CONST.GRID_TYPES.GRIDLESS : false;
+	const reason = document.createElement('p');
+	reason.className = 'hint';
+	group.append(reason);
+	const update = () => {
+		const why = isGridless ? 'gridless' : animation?.value ? 'animated' : null;
+		checkbox.disabled = !!why;
+		group.classList.toggle('disabled', !!why);
+		group.style.opacity = why ? '0.5' : '';
+		reason.hidden = !why;
+		reason.textContent = why ? game.i18n.localize(`f2e-grid-enhancements.general.light.grid-spaces-${why}`) : '';
+	};
+	animation?.addEventListener('change', update);
+	update();
 }
 
 export function install(markSourceChanged) {

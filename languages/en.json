@@ -71,7 +71,9 @@
 			},
 			"light": {
 				"grid-spaces": "Grid Spaces",
-				"grid-spaces-hint": "Light whole grid spaces: a space is lit when its centre is, within the light's radius by grid distance (a hexagon on hex grids), and is as bright as its centre. Only for lights with no animation."
+				"grid-spaces-hint": "Light whole grid spaces: a space is lit when its centre is, within the light's radius by grid distance (a hexagon on hex grids), and is as bright as its centre. Only for lights with no animation.",
+				"grid-spaces-animated": "Off while the light has an animation.",
+				"grid-spaces-gridless": "Off on a gridless scene."
 			}
 		},
 		"setting": {
