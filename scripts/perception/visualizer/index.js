@@ -5,7 +5,6 @@ import * as loaders from '../../crate/loader.js';
 import * as barrierDocuments from '../../documents/barriers.js';
 import * as documentChanges from '../../documents/document-changes.js';
 import * as workers from '../floors/workers.js';
-import * as mesh from './mesh.js';
 import * as polygonHoles from './polygon-holes.js';
 import * as shapeValidity from '../shape-validity.js';
 import * as mode from '../mode.js';
@@ -45,7 +44,6 @@ export function install() {
 				workers.floorsWasm.workers = !!started;
 			});
 		polygonHoles.drawMasksWithHolesAndIslands();
-		mesh.meshSourcesWithHolesAndIslands();
 		reinitializeSourcesOnBarrierChanges();
 	});
 }

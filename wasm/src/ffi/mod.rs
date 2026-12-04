@@ -4,6 +4,7 @@
 
 pub mod exposure;
 pub mod floors;
+pub mod mesh;
 pub mod raycast;
 pub mod scene;
 
@@ -12,7 +13,7 @@ use std::cell::RefCell;
 
 /// The version of every buffer layout JavaScript and the crate exchange. Bumped whenever one changes, so
 /// scripts/crate/loader.js refuses a crate from another build rather than misreading it.
-pub const ABI_VERSION: u32 = 6;
+pub const ABI_VERSION: u32 = 7;
 
 thread_local! {
 	/// what JavaScript writes uploads and queries into

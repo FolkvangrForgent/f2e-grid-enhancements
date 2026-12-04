@@ -13,6 +13,7 @@ pub mod exposure;
 pub mod ffi;
 pub mod floors;
 pub mod geometry;
+pub mod mesh;
 pub mod profile;
 pub mod raycast;
 pub mod reader;

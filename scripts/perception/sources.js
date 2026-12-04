@@ -10,7 +10,8 @@
 // - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
 //   shape-validity.js), so core's requests to initialize every source cost little.
 // - A sound source's shape is a plain circle (sound.js).
-// - Shapes with holes and islands are meshed whole (visualizer/mesh.js).
+// - Shapes, with their holes and islands, are meshed in the crate (visualizer/mesh.js) rather than by core's PolygonMesher,
+//   whenever the WebAssembly is loaded.
 
 import * as loaders from '../crate/loader.js';
 import * as sync from '../sync/index.js';
@@ -99,7 +100,9 @@ function lightSourceClass(Base) {
 		}
 
 		_updateGeometry() {
-			return mesh.meshingShape(this.shape, () => super._updateGeometry());
+			if (!mesh.updateSourceGeometry(this, this.shape)) {
+				super._updateGeometry();
+			}
 		}
 	};
 }
@@ -115,7 +118,9 @@ function darknessSourceClass(Base) {
 		}
 
 		_updateGeometry() {
-			return mesh.meshingShape(this._visualShape ?? this.shape, () => super._updateGeometry());
+			if (!mesh.updateSourceGeometry(this, this._visualShape ?? this.shape)) {
+				super._updateGeometry();
+			}
 		}
 	};
 }
@@ -123,7 +128,9 @@ function darknessSourceClass(Base) {
 function visionSourceClass(Base) {
 	return class F2eVisionSource extends SourceMixin(Base) {
 		_updateGeometry() {
-			return mesh.meshingShape(this.shape, () => super._updateGeometry());
+			if (!mesh.updateSourceGeometry(this, this.shape)) {
+				super._updateGeometry();
+			}
 		}
 	};
 }
