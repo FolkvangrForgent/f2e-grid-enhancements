@@ -83,35 +83,3 @@ export function boundsWithIslands(polygon) {
 	}
 	return bounds;
 }
-
-// A darkness source's (or priority light's) shape is also edges that cut other sources (core's _createEdges, from the main
-// outline): the outlines of its holes and islands are edges too. They are one way (core's LEFT), so islands wind as the main
-// outline does and holes the other way, keeping the source's side the same.
-export function addEdgesForHolesAndIslands() {
-	for (const path of ['PointLightSource', 'PointDarknessSource']) {
-		patches.add(`foundry.canvas.sources.${path}.prototype._createEdges`, (wrapped, source, ...args) => {
-			const result = wrapped(...args);
-			const {shape} = source;
-			if (!source.requiresEdges || !source.active || source.isPreview || (!shape?.holes && !shape?.islands)) {
-				return result;
-			}
-			const outlineWinding = Math.sign(clippers.signedArea(shape.points)) || 1;
-			const rings = [
-				...(shape.holes ?? []).map(hole => clippers.withWinding(hole.points, -outlineWinding)),
-				...(shape.islands ?? []).flatMap(island => [clippers.withWinding(island.points, outlineWinding), ...(island.holes ?? []).map(hole => clippers.withWinding(hole.points, -outlineWinding))])
-			];
-			const options = source._getEdgeCreationOptions();
-			const {Edge} = foundry.canvas.geometry.edges;
-			rings.forEach((ring, ringIndex) => {
-				for (let index = 0; index < ring.length; index += 2) {
-					const next = (index + 2) % ring.length;
-					const id = `${source.constructor.sourceType}.${source.sourceId}.f2e${ringIndex}.${index / 2}`;
-					const edge = new Edge({x: ring[index], y: ring[index + 1]}, {x: ring[next], y: ring[next + 1]}, {...options, id});
-					source.edges.push(edge);
-					canvas.edges.set(edge.id, edge);
-				}
-			});
-			return result;
-		});
-	}
-}

@@ -4,7 +4,6 @@
 
 import * as sceneStore from '../crate/scene-store.js';
 import * as documentChanges from '../documents/document-changes.js';
-import * as patches from '../foundry/patch.js';
 
 const SOURCE_TYPES = new Set(['light', 'darkness', 'sound']);
 
@@ -17,17 +16,14 @@ function recordDocumentChanges() {
 	Hooks.on('updateScene', (scene, changes) => documentChanges.record('Scene', 'update', scene, changes));
 }
 
-// Core initializing a light, darkness or sound source on the viewed scene also catches what changes a source without a
-// document update, such as a darkness transition or a system deriving a token's light.
-function recordSourceInitializations() {
-	patches.add('foundry.canvas.sources.BaseEffectSource.prototype.initialize', (wrapped, source, ...args) => {
-		const result = wrapped(...args);
-		// a token's sources are initialized every frame it animates; what is read from it (its destination) does not change then
-		if (SOURCE_TYPES.has(source.constructor.sourceType) && canvas?.scene && !source.object?.animationContexts?.size) {
-			documentChanges.bump(canvas.scene, 'sources');
-		}
-		return result;
-	});
+// Core initializing a light, darkness or sound source on the viewed scene with new data (perception/sources.js calls this)
+// also catches what changes a source without a document update, such as a darkness transition or a system deriving a
+// token's light.
+export function recordSourceInitialization(source) {
+	// a token's sources are initialized every frame it animates; what is read from it (its destination) does not change then
+	if (SOURCE_TYPES.has(source.constructor.sourceType) && canvas?.scene && !source.object?.animationContexts?.size) {
+		documentChanges.bump(canvas.scene, 'sources');
+	}
 }
 
 function keepSceneStores() {
@@ -49,5 +45,4 @@ export function install() {
 	// first, so the door's state is in the store before any other listener is told of the change
 	keepSceneStores();
 	Hooks.once('init', recordDocumentChanges);
-	recordSourceInitializations();
 }

@@ -6,9 +6,7 @@
 // for darkness (the volume that occludes in 3D, documents/source-volumes.js), and no barrier
 // restricting the source's own type may stand between the source and the point, unless the source ignores walls.
 
-import * as loaders from '../crate/loader.js';
 import * as sourceVolumes from '../documents/source-volumes.js';
-import * as patches from '../foundry/patch.js';
 import * as raycast from '../raycast/index.js';
 
 const ROUNDING_TOLERANCE = 1e-8;
@@ -67,19 +65,18 @@ function isInDarknessReach(source, point) {
 	return false;
 }
 
-export function install() {
-	Hooks.once('init', () => {
-		patches.addWhile(loaders.isWasmReady, 'foundry.canvas.sources.PointLightSource.prototype.testPoint', (wrapped, source, point) => {
-			if (!source.shape || !isInLightReach(source, point)) {
-				return false;
-			}
-			return source.data.walls === false || !isBlockedFromSource(source, point, 'light');
-		});
-		patches.addWhile(loaders.isWasmReady, 'foundry.canvas.sources.PointDarknessSource.prototype.testPoint', (wrapped, source, point) => {
-			if (!source.shape || !isInDarknessReach(source, point)) {
-				return false;
-			}
-			return source.data.walls === false || !isBlockedFromSource(source, point, 'darkness');
-		});
-	});
+// PointLightSource#testPoint (perception/sources.js)
+export function testLightPoint(source, point) {
+	if (!source.shape || !isInLightReach(source, point)) {
+		return false;
+	}
+	return source.data.walls === false || !isBlockedFromSource(source, point, 'light');
+}
+
+// PointDarknessSource#testPoint (perception/sources.js)
+export function testDarknessPoint(source, point) {
+	if (!source.shape || !isInDarknessReach(source, point)) {
+		return false;
+	}
+	return source.data.walls === false || !isBlockedFromSource(source, point, 'darkness');
 }

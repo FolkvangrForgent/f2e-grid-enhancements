@@ -4,23 +4,22 @@ import * as patches from '../../foundry/patch.js';
 import * as clippers from '../../geometry/clipper.js';
 import * as polygonHoles from './polygon-holes.js';
 
-// The mesher only receives the contour, so the shape is handed over for the duration of the source's _updateGeometry.
-export function meshSourcesWithHolesAndIslands() {
-	let shapeBeingMeshed = null;
-	for (const path of ['PointLightSource', 'PointDarknessSource', 'PointVisionSource']) {
-		patches.add(`foundry.canvas.sources.${path}.prototype._updateGeometry`, (wrapped, source, ...args) => {
-			const shape = source._visualShape ?? source.shape;
-			if (shapeBeingMeshed || (!shape?.holes?.length && !shape?.islands?.length)) {
-				return wrapped(...args);
-			}
-			shapeBeingMeshed = shape;
-			try {
-				return wrapped(...args);
-			} finally {
-				shapeBeingMeshed = null;
-			}
-		});
+// The mesher only receives the contour, so the shape is handed over while a source's _updateGeometry runs
+// (perception/sources.js).
+let shapeBeingMeshed = null;
+export function meshingShape(shape, updateGeometry) {
+	if (shapeBeingMeshed || (!shape?.holes?.length && !shape?.islands?.length)) {
+		return updateGeometry();
 	}
+	shapeBeingMeshed = shape;
+	try {
+		return updateGeometry();
+	} finally {
+		shapeBeingMeshed = null;
+	}
+}
+
+export function meshSourcesWithHolesAndIslands() {
 	patches.add('foundry.canvas.geometry.PolygonMesher.prototype.triangulate', (wrapped, mesher, geometry) => {
 		// the interleaved layout is another attribute format, not built here
 		if (!shapeBeingMeshed || mesher.options.interleaved) {

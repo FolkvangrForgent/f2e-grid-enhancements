@@ -44,7 +44,6 @@ export function install() {
 			.then(started => {
 				workers.floorsWasm.workers = !!started;
 			});
-		polygonHoles.addEdgesForHolesAndIslands();
 		polygonHoles.drawMasksWithHolesAndIslands();
 		mesh.meshSourcesWithHolesAndIslands();
 		reinitializeSourcesOnBarrierChanges();

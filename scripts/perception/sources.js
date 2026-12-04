@@ -1,0 +1,123 @@
+// The light, darkness, vision and sound source classes (CONFIG.Canvas.*SourceClass), subclassed from whatever the system set,
+// so that in 3D mode:
+//
+// - No light or darkness source makes edges (requiresEdges): the source volumes (documents/source-volumes.js) cut the others
+//   in 3D instead, so core's edges, and the re-initialization of every source core asks for whenever a source with edges
+//   changes (AmbientLight#initializeLightSource, Token#initializeLightSource), are not needed. A darkness or priority light
+//   whose reach changes has the sources around it made again instead (cuttingReach).
+// - Points are tested by the raycast (testPoint), with wall heights, levels and region barriers, whenever the WebAssembly is
+//   loaded.
+// - A sound source's shape is a plain circle (sound.js).
+// - Shapes with holes and islands are meshed whole (visualizer/mesh.js).
+
+import * as loaders from '../crate/loader.js';
+import * as sync from '../sync/index.js';
+import * as barrierRedraw from './barrier-redraw.js';
+import * as light from './light.js';
+import * as mode from './mode.js';
+import * as sound from './sound.js';
+import * as mesh from './visualizer/mesh.js';
+
+// A darkness or priority light while it is active, cutting the sources around it by its volume: where it reaches (its range)
+// and what decides that. Null for any other source.
+function cuttingReach(source) {
+	const cuts = source.constructor.sourceType === 'darkness' || (source.constructor.sourceType === 'light' && source.data.priority > 0);
+	if (!cuts || !source.active) {
+		return null;
+	}
+	const {x, y, elevation, rotation, angle, priority, walls, level} = source.data;
+	const radius = source.radius;
+	return {
+		signature: JSON.stringify([x, y, elevation, radius, rotation, angle, priority, walls, level]),
+		rectangle: Number.isFinite(radius) ? new PIXI.Rectangle(x - radius, y - radius, 2 * radius, 2 * radius) : null
+	};
+}
+
+// What every subclass shares: new data recorded for the caches, and a cutting source's change of reach passed on.
+const SourceMixin = Base =>
+	class extends Base {
+		initialize(data = {}, options = {}) {
+			const isActive = mode.isActive();
+			const before = isActive ? cuttingReach(this) : null;
+			const result = super.initialize(data, options);
+			if (!foundry.utils.isEmpty(data)) {
+				sync.recordSourceInitialization(this);
+			}
+			if (isActive) {
+				const after = cuttingReach(this);
+				if (before?.signature !== after?.signature) {
+					// an unbounded reach changes everything
+					const rectangles = [before, after].filter(Boolean).map(reach => reach.rectangle);
+					barrierRedraw.redrawSourcesNear(rectangles.every(Boolean) ? rectangles : null, {lighting: true, vision: true});
+				}
+			}
+			return result;
+		}
+	};
+
+function lightSourceClass(Base) {
+	return class F2eLightSource extends SourceMixin(Base) {
+		get requiresEdges() {
+			return mode.isActive() ? false : super.requiresEdges;
+		}
+
+		testPoint(point) {
+			return loaders.isWasmReady() ? light.testLightPoint(this, point) : super.testPoint(point);
+		}
+
+		_updateGeometry() {
+			return mesh.meshingShape(this.shape, () => super._updateGeometry());
+		}
+	};
+}
+
+function darknessSourceClass(Base) {
+	return class F2eDarknessSource extends SourceMixin(Base) {
+		get requiresEdges() {
+			return mode.isActive() ? false : super.requiresEdges;
+		}
+
+		testPoint(point) {
+			return loaders.isWasmReady() ? light.testDarknessPoint(this, point) : super.testPoint(point);
+		}
+
+		_updateGeometry() {
+			return mesh.meshingShape(this._visualShape ?? this.shape, () => super._updateGeometry());
+		}
+	};
+}
+
+function visionSourceClass(Base) {
+	return class F2eVisionSource extends SourceMixin(Base) {
+		_updateGeometry() {
+			return mesh.meshingShape(this.shape, () => super._updateGeometry());
+		}
+	};
+}
+
+function soundSourceClass(Base) {
+	return class F2eSoundSource extends SourceMixin(Base) {
+		testPoint(point) {
+			return loaders.isWasmReady() ? sound.testSoundPoint(this, point) : super.testPoint(point);
+		}
+
+		_createShapes() {
+			if (!loaders.isWasmReady()) {
+				return super._createShapes();
+			}
+			this._deleteEdges();
+			this.shape = sound.soundShape(this);
+		}
+	};
+}
+
+export function install() {
+	// after the system's init, so a class it set is the base
+	Hooks.once('setup', () => {
+		const canvasConfig = CONFIG.Canvas;
+		canvasConfig.lightSourceClass = lightSourceClass(canvasConfig.lightSourceClass);
+		canvasConfig.darknessSourceClass = darknessSourceClass(canvasConfig.darknessSourceClass);
+		canvasConfig.visionSourceClass = visionSourceClass(canvasConfig.visionSourceClass);
+		canvasConfig.soundSourceClass = soundSourceClass(canvasConfig.soundSourceClass);
+	});
+}
