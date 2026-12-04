@@ -66,7 +66,7 @@ impl Occluder {
 		let height_above = |point: Point3| point[2] - pixels_per_unit * plane.height(point[0], point[1]);
 		let source_height = height_above(source);
 		if source_height.abs() < 1e-9 {
-			return Vec::new();
+			return self.shadows_level_with(source, &height_above, within);
 		}
 		let side = source_height.signum();
 		// on the source's side of the plane, and short of the source's own height
@@ -93,6 +93,67 @@ impl Occluder {
 		}
 		shadows
 	}
+}
+
+impl Occluder {
+	/// The shadows on the plane from a source on it (a light standing on its floor): its rays run along the plane, so a piece
+	/// hides its cross-section with the plane and everything beyond it from the source, unless the source is inside it.
+	fn shadows_level_with(&self, source: Point3, height_above: &dyn Fn(Point3) -> f64, within: &Box2) -> Vec<Path> {
+		let mut shadows = Vec::new();
+		for piece in &self.pieces {
+			let mut section: Vec<[f64; 2]> = Vec::new();
+			for face in piece {
+				for index in 0..face.len() {
+					let (a, b) = (face[index], face[(index + 1) % face.len()]);
+					let (height_a, height_b) = (height_above(a), height_above(b));
+					if height_a == 0.0 {
+						section.push([a[0], a[1]]);
+					}
+					if (height_a < 0.0 && height_b > 0.0) || (height_a > 0.0 && height_b < 0.0) {
+						let t = height_a / (height_a - height_b);
+						section.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+					}
+				}
+			}
+			let hull = convex_hull(section);
+			if hull.len() < 6 || contains_point(&hull, [source[0], source[1]]) {
+				continue;
+			}
+			let mut reach: Vec<[f64; 2]> = hull.as_chunks::<2>().0.to_vec();
+			for &[x, y] in hull.as_chunks::<2>().0 {
+				let (dx, dy) = (x - source[0], y - source[1]);
+				let length = dx.hypot(dy);
+				if length > 0.0 {
+					reach.push([x + dx / length * UNBOUNDED_HEIGHT, y + dy / length * UNBOUNDED_HEIGHT]);
+				}
+			}
+			let shadow = convex_hull(reach);
+			if shadow.len() < 6 {
+				continue;
+			}
+			if let Some(path) = clip_to_box(&shadow, within) {
+				shadows.push(with_winding(&path, 1.0));
+			}
+		}
+		shadows
+	}
+}
+
+/// Whether a convex path, either way round, holds the point (on its outline counts).
+fn contains_point(path: &Path, point: [f64; 2]) -> bool {
+	let points = path.as_chunks::<2>().0;
+	let mut sign = 0.0;
+	for index in 0..points.len() {
+		let (a, b) = (points[index], points[(index + 1) % points.len()]);
+		let cross = (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]);
+		if cross != 0.0 {
+			if sign != 0.0 && cross.signum() != sign {
+				return false;
+			}
+			sign = cross.signum();
+		}
+	}
+	true
 }
 
 /// The convex pieces of the reach cut to the outline (counter-clockwise points), star-shaped about the centre.
@@ -287,4 +348,29 @@ fn convex_hull(mut points: Vec<[f64; 2]>) -> Path {
 	let mut hull = chain(&mut points.iter().copied());
 	hull.extend(chain(&mut points.iter().rev().copied()));
 	hull.into_iter().flatten().collect()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::geometry::circle_path;
+
+	fn inside(paths: &[Path], point: [f64; 2]) -> bool {
+		paths.iter().any(|path| contains_point(path, point))
+	}
+
+	#[test]
+	fn a_source_on_the_floor_is_shadowed_by_a_sphere_on_it() {
+		let occluder = Occluder::new([0.0, 0.0, 0.0], 100.0, 100.0, &circle_path(0.0, 0.0, 100.0), 1.0).unwrap();
+		let floor = Plane { a: 0.0, b: 0.0, c: 0.0 };
+		let within = Box2 { min_x: -1000.0, min_y: -1000.0, max_x: 1000.0, max_y: 1000.0 };
+		let shadows = occluder.shadows_on([-300.0, 0.0, 0.0], floor, 1.0, &within, &within);
+		assert!(inside(&shadows, [0.0, 0.0]), "the sphere's own footprint");
+		assert!(inside(&shadows, [0.0, 90.0]));
+		assert!(inside(&shadows, [500.0, 0.0]), "beyond it");
+		assert!(!inside(&shadows, [-200.0, 0.0]), "before it");
+		assert!(!inside(&shadows, [0.0, 150.0]), "beside it");
+		// a source inside the sphere is not occluded by it
+		assert!(occluder.shadows_on([10.0, 0.0, 0.0], floor, 1.0, &within, &within).is_empty());
+	}
 }
