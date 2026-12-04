@@ -3,16 +3,17 @@
 // keyed on dist are circles on the floor however high the light is. A light's mesh carries each vertex's drop (aDropValue: how
 // far below the light the floor it lies on is, in radii; visualizer/mesh.js), linear across each triangle, so a variant of each
 // shader class reads it and takes dist as the distance in 3D. A drop of zero (a light on its floor, or a mesh core made) draws
-// as core does.
+// as core does. A light drawn by grid spaces adds each vertex's distance offset (aDistanceOffset) to the squared distance, so
+// each space is as bright as its centre (grid-spaces.js).
 
 const VERTEX_REWRITES = [
-	['attribute float aDepthValue;', 'attribute float aDepthValue;\n  attribute float aDropValue;'],
-	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;'],
-	['vDepth = aDepthValue;', 'vDepth = aDepthValue;\n      vDrop = aDropValue;']
+	['attribute float aDepthValue;', 'attribute float aDepthValue;\n  attribute float aDropValue;\n  attribute float aDistanceOffset;'],
+	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;\n  varying float vDistanceOffset;'],
+	['vDepth = aDepthValue;', 'vDepth = aDepthValue;\n      vDrop = aDropValue;\n      vDistanceOffset = aDistanceOffset;']
 ];
 const FRAGMENT_REWRITES = [
-	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;'],
-	['float dist = distance(vUvs, vec2(0.5)) * 2.0;', 'float dist = length(vec3((vUvs - 0.5) * 2.0, vDrop));']
+	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;\n  varying float vDistanceOffset;'],
+	['float dist = distance(vUvs, vec2(0.5)) * 2.0;', 'vec2 planOffset = (vUvs - 0.5) * 2.0;\n  float dist = sqrt(max(dot(planOffset, planOffset) + vDrop * vDrop + vDistanceOffset, 0.0));']
 ];
 
 const rewritten = (source, rewrites) =>

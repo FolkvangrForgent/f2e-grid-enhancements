@@ -14,10 +14,12 @@ export function meshOptions(source, shape) {
 	const {x, y} = shape.origin;
 	const radius = shape.config.radius;
 	const offset = source._flags.renderSoftEdges ? source.constructor.EDGE_OFFSET * (canvas.scene._source.grid.size / 100) : 0;
-	const floorDrops = source.constructor.sourceType === 'light' ? (shape.floorDrops ?? null) : null;
+	const isLight = source.constructor.sourceType === 'light';
+	const floorDrops = isLight ? (shape.floorDrops ?? null) : null;
+	const gridCells = isLight && shape.gridCells?.length ? shape.gridCells : null;
 	// drops in the light's own radius, its sphere's: core caps the shape's at the scene's size
 	const dropRadius = source.radius > 0 && Number.isFinite(source.radius) ? source.radius : radius;
-	return {offset, normalize: true, x, y, radius, dropRadius, floorDrops};
+	return {offset, normalize: true, x, y, radius, dropRadius, floorDrops, gridCells};
 }
 
 // Sets the source's geometry from a mesh, as core's _updateGeometry does from its mesher's.
@@ -133,15 +135,20 @@ async function runWorkerMesh(source, job, {shape, encoded, key}) {
 	}
 }
 
-// The layout core's mesher makes (PolygonMesher, not interleaved), with each vertex's drop (aDropValue): updated in place when
-// the source has one.
-function writeGeometry(geometry, {vertices, depths, drops, indices}) {
-	const depthBuffer = geometry?.getBuffer('aDepthValue');
-	const dropBuffer = geometry?.getBuffer('aDropValue');
-	if (geometry && depthBuffer && dropBuffer) {
+// The layout core's mesher makes (PolygonMesher, not interleaved), with each vertex's drop (aDropValue) and distance offset
+// (aDistanceOffset, a grid space's): updated in place when the source has one.
+// (PIXI's getBuffer throws for an attribute the geometry lacks)
+const bufferOf = (geometry, name) => (geometry?.attributes[name] ? geometry.getBuffer(name) : null);
+
+function writeGeometry(geometry, {vertices, depths, drops, offsets, indices}) {
+	const depthBuffer = bufferOf(geometry, 'aDepthValue');
+	const dropBuffer = bufferOf(geometry, 'aDropValue');
+	const offsetBuffer = bufferOf(geometry, 'aDistanceOffset');
+	if (geometry && depthBuffer && dropBuffer && offsetBuffer) {
 		geometry.getBuffer('aVertexPosition').update(vertices);
 		depthBuffer.update(depths);
 		dropBuffer.update(drops);
+		offsetBuffer.update(offsets);
 		geometry.getIndex().update(indices);
 		return geometry;
 	}
@@ -150,20 +157,23 @@ function writeGeometry(geometry, {vertices, depths, drops, indices}) {
 		.addAttribute('aTextureCoord', [0, 0, 0, 1, 1, 1, 1, 0], 2)
 		.addAttribute('aDepthValue', depths, 1)
 		.addAttribute('aDropValue', drops, 1)
+		.addAttribute('aDistanceOffset', offsets, 1)
 		.addIndex(indices);
 }
 
 // A geometry core's mesher made gets zero drops (the light on its own plane), which the 3D shaders read (light-shaders.js).
 export function addZeroDrops(geometry) {
-	const positions = geometry?.getBuffer('aVertexPosition');
+	const positions = bufferOf(geometry, 'aVertexPosition');
 	if (!positions) {
 		return;
 	}
 	const vertexCount = positions.data.length / 2;
-	const dropBuffer = geometry.getBuffer('aDropValue');
-	if (!dropBuffer) {
-		geometry.addAttribute('aDropValue', new Float32Array(vertexCount), 1);
-	} else if (dropBuffer.data.length !== vertexCount) {
-		dropBuffer.update(new Float32Array(vertexCount));
+	for (const name of ['aDropValue', 'aDistanceOffset']) {
+		const buffer = bufferOf(geometry, name);
+		if (!buffer) {
+			geometry.addAttribute(name, new Float32Array(vertexCount), 1);
+		} else if (buffer.data.length !== vertexCount) {
+			buffer.update(new Float32Array(vertexCount));
+		}
 	}
 }

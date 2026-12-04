@@ -7,8 +7,12 @@
 //! Each vertex also carries its drop: how far below the source the floor it lies on is (pixels, or radii when normalizing), so
 //! the light's shaders measure its distance in 3D. The drop is linear across one floor's plane, so where the shape spans floors
 //! in more than one plane each band is cut along the floors and every triangle lies on one; it is exact across each triangle.
+//!
+//! A light drawn by grid spaces (its shape their union) is cut along the spaces instead, and every vertex carries an offset
+//! (offset = distance² − the vertex's own distance² in plan, the drop then zero) so the shaders' distance is its space's
+//! distance at each vertex: each space is drawn as bright as its centre is by the grid's measure.
 
-use crate::geometry::{Box2, Path, bounding_box, difference, intersection_shapes, signed_area, union};
+use crate::geometry::{Box2, Path, bounding_box, clip_to_box, difference, intersection_shapes, signed_area, union};
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::mesh::float::outline::offset::OutlineOffset;
 use i_overlay::mesh::float::style::{LineJoin, OutlineStyle};
@@ -50,12 +54,28 @@ impl FloorDrop {
 	}
 }
 
+/// A grid space of a light drawn by spaces: its outline and its distance from the light by the grid's measure, in the light's
+/// own radius (as drops are, `drop_radius`).
+pub struct Cell {
+	pub distance: f64,
+	pub path: Path,
+}
+
 #[derive(Default)]
 pub struct Mesh {
 	pub vertices: Vec<f64>,
 	pub depths: Vec<f64>,
 	pub drops: Vec<f64>,
+	/// added to the squared distance the shaders measure (grid spaces); zero otherwise
+	pub offsets: Vec<f64>,
 	pub indices: Vec<u32>,
+}
+
+/// What decides a triangle's drops and offsets: a floor (or, when None, the floor each vertex is in), or a grid space.
+#[derive(Clone, Copy)]
+enum Part<'a> {
+	Floor(Option<&'a FloorDrop>),
+	Cell(&'a Cell),
 }
 
 type Contour = Vec<[f64; 2]>;
@@ -116,9 +136,9 @@ fn boxes_meet(first: &Box2, second: &Box2) -> bool {
 	first.min_x <= second.max_x && first.max_x >= second.min_x && first.min_y <= second.max_y && first.max_y >= second.min_y
 }
 
-/// `pieces`: each an outline, then its holes. `floors`: the lit floors' drops (none: every drop is zero). None when nothing is
-/// left to mesh.
-pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions, floors: &[FloorDrop]) -> Option<Mesh> {
+/// `pieces`: each an outline, then its holes. `floors`: the lit floors' drops (none: every drop is zero). `cells`: the grid
+/// spaces of a light drawn by them, or none. None when nothing is left to mesh.
+pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions, floors: &[FloorDrop], cells: &[Cell]) -> Option<Mesh> {
 	// outlines counterclockwise and holes clockwise, as i_overlay gives and reads them
 	let shapes: Vec<Vec<Contour>> = pieces
 		.iter()
@@ -162,7 +182,8 @@ pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions, floors: &[FloorDr
 	};
 
 	// the floors made not to overlap (each was grown a hair), so no triangle is drawn twice; one plane needs no cutting
-	let split = floors.len() > 1;
+	let by_cells = !cells.is_empty();
+	let split = !by_cells && floors.len() > 1;
 	let mut disjoint: Vec<(usize, Vec<Path>, Box2)> = Vec::new();
 	let mut all_floors: Vec<Path> = Vec::new();
 	if split {
@@ -176,24 +197,31 @@ pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions, floors: &[FloorDr
 		}
 	}
 	let floor_at = |point: [f64; 2]| floors.iter().find(|floor| is_inside(point, &floor.paths)).or(floors.first());
+	let cell_bounds: Vec<Box2> = cells.iter().map(|cell| bounding_box(std::iter::once(&cell.path), 0.0)).collect();
+	let all_cells = if by_cells { union(&cells.iter().map(|cell| cell.path.clone()).collect::<Vec<_>>()) } else { Vec::new() };
+	let cell_at = |point: [f64; 2]| cells.iter().find(|cell| is_inside(point, std::slice::from_ref(&cell.path))).or(cells.first());
 
 	let mut mesh = Mesh::default();
 	let mut triangulator = Triangulator::<u32, i32>::new(256, Validation::with_fill_rule(FillRule::EvenOdd), Default::default());
 	triangulator.delaunay(false);
-	let mut add = |contours: &[Contour], pass: usize, floor: Option<&FloorDrop>, mesh: &mut Mesh| {
+	let mut add = |contours: &[Contour], pass: usize, part: Part, mesh: &mut Mesh| {
 		let triangulation = crate::profile::timed("  mesh triangulation", || triangulator.triangulate(contours));
 		let first = mesh.depths.len() as u32;
 		for point in &triangulation.points {
 			let point: [f64; 2] = *point;
-			let drop = floor.or_else(|| if split { floor_at(point) } else { floors.first() }).map_or(0.0, |floor| floor.at(point).max(0.0));
-			if options.normalize {
-				mesh.vertices.push((point[0] - options.x) / options.radius);
-				mesh.vertices.push((point[1] - options.y) / options.radius);
-				mesh.drops.push(drop / options.drop_radius);
-			} else {
-				mesh.vertices.extend_from_slice(&point);
-				mesh.drops.push(drop);
-			}
+			let (plan_x, plan_y) = if options.normalize { ((point[0] - options.x) / options.radius, (point[1] - options.y) / options.radius) } else { (point[0], point[1]) };
+			let (drop, offset) = match part {
+				Part::Cell(cell) => (0.0, cell.distance * cell.distance - (plan_x * plan_x + plan_y * plan_y)),
+				Part::Floor(_) if by_cells => cell_at(point).map_or((0.0, 0.0), |cell| (0.0, cell.distance * cell.distance - (plan_x * plan_x + plan_y * plan_y))),
+				Part::Floor(floor) => {
+					let drop = floor.or_else(|| if split { floor_at(point) } else { floors.first() }).map_or(0.0, |floor| floor.at(point).max(0.0));
+					(if options.normalize { drop / options.drop_radius } else { drop }, 0.0)
+				}
+			};
+			mesh.vertices.push(plan_x);
+			mesh.vertices.push(plan_y);
+			mesh.drops.push(drop);
+			mesh.offsets.push(offset);
 			mesh.depths.push(depth_of(point, pass));
 		}
 		mesh.indices.extend(triangulation.indices.iter().map(|index| first + index));
@@ -204,8 +232,8 @@ pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions, floors: &[FloorDr
 		if let Some(inner) = passes.get(pass + 1) {
 			contours.extend(inner.iter().flatten().cloned());
 		}
-		if !split {
-			add(&contours, pass, None, &mut mesh);
+		if !split && !by_cells {
+			add(&contours, pass, Part::Floor(None), &mut mesh);
 			continue;
 		}
 		// as non-zero paths: the inner pass reversed cancels the outer's inside
@@ -214,19 +242,40 @@ pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions, floors: &[FloorDr
 			region.extend(inner.iter().flatten().map(|contour| path_of(contour, true)));
 		}
 		let region_box = bounding_box(region.iter(), 0.0);
+		if by_cells {
+			for (cell, bounds) in cells.iter().zip(&cell_bounds) {
+				if !boxes_meet(&region_box, bounds) {
+					continue;
+				}
+				// cut to the space's box first (cheap), so the boolean operation sees little more than the space
+				let near: Vec<Path> = region.iter().filter_map(|path| clip_to_box(path, bounds)).collect();
+				if near.is_empty() {
+					continue;
+				}
+				let in_cell: Vec<Contour> = intersection_shapes(&near, std::slice::from_ref(&cell.path)).iter().flatten().map(|path| contour_of(path, 1.0)).collect();
+				if !in_cell.is_empty() {
+					add(&in_cell, pass, Part::Cell(cell), &mut mesh);
+				}
+			}
+			let rest: Vec<Contour> = difference(&region, &all_cells).iter().map(|path| contour_of(path, 1.0)).collect();
+			if !rest.is_empty() {
+				add(&rest, pass, Part::Floor(None), &mut mesh);
+			}
+			continue;
+		}
 		for (index, own, bounds) in &disjoint {
 			if !boxes_meet(&region_box, bounds) {
 				continue;
 			}
 			let on_floor: Vec<Contour> = intersection_shapes(&region, own).iter().flatten().map(|path| contour_of(path, 1.0)).collect();
 			if !on_floor.is_empty() {
-				add(&on_floor, pass, Some(&floors[*index]), &mut mesh);
+				add(&on_floor, pass, Part::Floor(Some(&floors[*index])), &mut mesh);
 			}
 		}
 		// what no floor covers (hairlines the floors' union snapped away): each vertex by the floor it is in
 		let rest: Vec<Contour> = difference(&region, &all_floors).iter().map(|path| contour_of(path, 1.0)).collect();
 		if !rest.is_empty() {
-			add(&rest, pass, None, &mut mesh);
+			add(&rest, pass, Part::Floor(None), &mut mesh);
 		}
 	}
 	if mesh.indices.is_empty() { None } else { Some(mesh) }
@@ -255,14 +304,14 @@ mod tests {
 	#[test]
 	fn covers_the_shape_with_its_hole() {
 		let pieces = vec![vec![square(0.0, 0.0, 100.0), square(40.0, 40.0, 20.0)]];
-		let mesh = mesh_shape(&pieces, &OPTIONS, &[]).unwrap();
+		let mesh = mesh_shape(&pieces, &OPTIONS, &[], &[]).unwrap();
 		assert!((area(&mesh) - (10_000.0 - 400.0)).abs() < 1.0, "area {}", area(&mesh));
 	}
 
 	#[test]
 	fn depth_runs_from_the_outline_inwards() {
 		let pieces = vec![vec![square(0.0, 0.0, 100.0)]];
-		let mesh = mesh_shape(&pieces, &OPTIONS, &[]).unwrap();
+		let mesh = mesh_shape(&pieces, &OPTIONS, &[], &[]).unwrap();
 		for (index, depth) in mesh.depths.iter().enumerate() {
 			let (x, y) = (mesh.vertices[2 * index], mesh.vertices[2 * index + 1]);
 			let inset = x.min(y).min(100.0 - x).min(100.0 - y);
@@ -273,7 +322,7 @@ mod tests {
 	#[test]
 	fn hole_gets_a_soft_edge_too() {
 		let pieces = vec![vec![square(0.0, 0.0, 100.0), square(40.0, 40.0, 20.0)]];
-		let mesh = mesh_shape(&pieces, &OPTIONS, &[]).unwrap();
+		let mesh = mesh_shape(&pieces, &OPTIONS, &[], &[]).unwrap();
 		let mut on_hole = mesh.depths.iter().enumerate().filter(|(index, _)| {
 			let (x, y) = (mesh.vertices[2 * index], mesh.vertices[2 * index + 1]);
 			(40.0..=60.0).contains(&x) && (40.0..=60.0).contains(&y)
@@ -285,7 +334,7 @@ mod tests {
 	#[test]
 	fn islands_and_no_soft_edge() {
 		let pieces = vec![vec![square(0.0, 0.0, 10.0)], vec![square(50.0, 0.0, 10.0)]];
-		let mesh = mesh_shape(&pieces, &MeshOptions { offset: 0.0, ..OPTIONS }, &[]).unwrap();
+		let mesh = mesh_shape(&pieces, &MeshOptions { offset: 0.0, ..OPTIONS }, &[], &[]).unwrap();
 		assert!((area(&mesh) - 200.0).abs() < 0.01);
 		assert!(mesh.depths.iter().all(|depth| *depth == 1.0));
 	}
@@ -298,7 +347,7 @@ mod tests {
 			FloorDrop { drop: [50.0, 0.0, 0.0], paths: vec![square(0.0, 0.0, 50.0), square(0.0, 50.0, 50.0)] },
 			FloorDrop { drop: [0.0, 1.0, 0.0], paths: vec![vec![50.0, 0.0, 100.0, 0.0, 100.0, 100.0, 50.0, 100.0]] },
 		];
-		let mesh = mesh_shape(&pieces, &OPTIONS, &floors).unwrap();
+		let mesh = mesh_shape(&pieces, &OPTIONS, &floors, &[]).unwrap();
 		assert!((area(&mesh) - 10_000.0).abs() < 1.0, "area {}", area(&mesh));
 		// every triangle on one floor: its drop at its centroid is the floor's there
 		for triangle in mesh.indices.chunks(3) {
@@ -312,9 +361,28 @@ mod tests {
 	fn one_floor_needs_no_cutting() {
 		let pieces = vec![vec![square(0.0, 0.0, 100.0)]];
 		let floors = [FloorDrop { drop: [10.0, 0.0, 0.5], paths: vec![square(-10.0, -10.0, 120.0)] }];
-		let mesh = mesh_shape(&pieces, &OPTIONS, &floors).unwrap();
+		let mesh = mesh_shape(&pieces, &OPTIONS, &floors, &[]).unwrap();
 		for (index, drop) in mesh.drops.iter().enumerate() {
 			assert!((drop - (10.0 + 0.5 * mesh.vertices[2 * index + 1])).abs() < 1e-9);
+		}
+	}
+
+	#[test]
+	fn grid_spaces_draw_at_their_distance() {
+		// two spaces side by side, at distances 0.25 and 0.5
+		let pieces = vec![vec![vec![0.0, 0.0, 200.0, 0.0, 200.0, 100.0, 0.0, 100.0]]];
+		let cells = [Cell { distance: 0.25, path: square(0.0, 0.0, 100.0) }, Cell { distance: 0.5, path: square(100.0, 0.0, 100.0) }];
+		let mesh = mesh_shape(&pieces, &OPTIONS, &[], &cells).unwrap();
+		assert!((area(&mesh) - 20_000.0).abs() < 1.0, "area {}", area(&mesh));
+		for triangle in mesh.indices.chunks(3) {
+			let x = triangle.iter().map(|&index| mesh.vertices[2 * index as usize]).sum::<f64>() / 3.0;
+			let expected = if x < 100.0 { 0.25 } else { 0.5 };
+			for &index in triangle {
+				let index = index as usize;
+				let (vx, vy) = (mesh.vertices[2 * index], mesh.vertices[2 * index + 1]);
+				let distance = (vx * vx + vy * vy + mesh.drops[index].powi(2) + mesh.offsets[index]).sqrt();
+				assert!((distance - expected).abs() < 1e-9, "distance {distance} at ({vx}, {vy})");
+			}
 		}
 	}
 }

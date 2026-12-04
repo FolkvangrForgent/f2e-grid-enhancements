@@ -20,7 +20,7 @@ export function pieceParts(shape) {
 }
 
 // floorDrops: the lit floors' drops below the source (crate/floors-codec.js floorDropsOf), or null for none.
-export const meshInputParts = (shape, {offset, depthOuter = 0, depthInner = 1, normalize = false, x = 0, y = 0, radius = 1, dropRadius = radius, floorDrops = null}) => [
+export const meshInputParts = (shape, {offset, depthOuter = 0, depthInner = 1, normalize = false, x = 0, y = 0, radius = 1, dropRadius = radius, floorDrops = null, gridCells = null}) => [
 	offset,
 	depthOuter,
 	depthInner,
@@ -30,8 +30,18 @@ export const meshInputParts = (shape, {offset, depthOuter = 0, depthInner = 1, n
 	radius,
 	dropRadius,
 	...pieceParts(shape),
-	floorDrops ?? 0
+	floorDrops ?? 0,
+	...cellParts(gridCells)
 ];
+
+// A light's grid spaces (perception/grid-spaces.js): a count, then each one's distance, point count and coordinates.
+function cellParts(cells) {
+	const parts = [cells?.length ?? 0];
+	for (const {distance, points} of cells ?? []) {
+		parts.push(distance, points.length / 2, points);
+	}
+	return parts;
+}
 
 // The input as one Float64Array, for a worker.
 export function encodeMeshInput(shape, options) {
@@ -53,7 +63,7 @@ export function encodeMeshInput(shape, options) {
 	return encoded;
 }
 
-// {vertices, depths, drops, indices} as the typed arrays a PIXI geometry takes (16-bit indices while they fit); null for nothing.
+// {vertices, depths, drops, offsets, indices} as the typed arrays a PIXI geometry takes (16-bit indices while they fit); null for nothing.
 export function decodeMesh(output) {
 	if (!output.length) {
 		return null;
@@ -61,13 +71,15 @@ export function decodeMesh(output) {
 	const vertexCount = output[0];
 	const depthsStart = 1 + 2 * vertexCount;
 	const dropsStart = depthsStart + vertexCount;
-	const indicesStart = dropsStart + vertexCount + 1;
-	const indexCount = output[dropsStart + vertexCount];
+	const offsetsStart = dropsStart + vertexCount;
+	const indicesStart = offsetsStart + vertexCount + 1;
+	const indexCount = output[offsetsStart + vertexCount];
 	const IndexArray = vertexCount > 65535 ? Uint32Array : Uint16Array;
 	return {
 		vertices: Float32Array.from(output.subarray(1, depthsStart)),
 		depths: Float32Array.from(output.subarray(depthsStart, dropsStart)),
-		drops: Float32Array.from(output.subarray(dropsStart, dropsStart + vertexCount)),
+		drops: Float32Array.from(output.subarray(dropsStart, offsetsStart)),
+		offsets: Float32Array.from(output.subarray(offsetsStart, offsetsStart + vertexCount)),
 		indices: IndexArray.from(output.subarray(indicesStart, indicesStart + indexCount))
 	};
 }

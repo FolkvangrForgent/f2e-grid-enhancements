@@ -4,6 +4,7 @@ import * as floorsCodec from '../../crate/floors-codec.js';
 import * as logs from '../../foundry/log.js';
 import * as clippers from '../../geometry/clipper.js';
 import * as floors from '../floors/index.js';
+import * as gridSpaces from '../grid-spaces.js';
 import * as polygonHoles from './polygon-holes.js';
 
 // The main piece comes first: the one around the origin (the source), else, when the origin is on an outline or in no piece
@@ -69,7 +70,8 @@ export function cutToLitFloors(polygon) {
 				level: config.level,
 				radius: config.radius,
 				// a darkness sweeps with a padded radius; what it casts onto surfaces is its own
-				sphereRadius: config.source?.radius ?? config.radius,
+				// (a light drawn by grid spaces reaches as far as its swept radius, its spaces then kept by grid distance)
+				sphereRadius: (config.source?.radius ?? config.radius) * (gridSpaces.isGridLight(config.source) ? gridSpaces.GRID_REACH : 1),
 				externalRadius: config.externalRadius ?? 0,
 				useThreshold: config.useThreshold ?? false,
 				priority: config.priority ?? 0,

@@ -9,6 +9,7 @@
 //   on the polygon (polygonHoles.setPieces), copied by clone, constrained by applyConstraint, tested by contains, and drawn by
 //   masks and meshes. So are the lit floors' drops below the source (floorDrops), which a light's mesh carries so that its
 //   shaders measure distance in 3D (light-shaders.js).
+// - A light drawn by grid spaces becomes the union of its lit spaces (grid-spaces.js), with or without the 3D mode.
 // - Collisions are tested by the raycast (collision.js), with wall heights, levels and region barriers, whenever the
 //   WebAssembly is loaded, whatever the mode.
 //
@@ -17,6 +18,7 @@
 import * as logs from '../foundry/log.js';
 import * as clippers from '../geometry/clipper.js';
 import * as collision from './collision.js';
+import * as gridSpaces from './grid-spaces.js';
 import * as mode from './mode.js';
 import * as cut from './visualizer/cut.js';
 import * as polygonHoles from './visualizer/polygon-holes.js';
@@ -32,6 +34,9 @@ export class RaycastPolygon extends ClockwiseSweepPolygon {
 	isCutByBarriers = false;
 	/** The lit floors' drops below the source, for meshing the light in 3D (crate/mesh-codec.js), or null. */
 	floorDrops = null;
+	/** A light drawn by grid spaces: its lit spaces ({distance, points}) and their offsets' keys (grid-spaces.js), or null. */
+	gridCells = null;
+	gridCellKeys = null;
 
 	static create(origin, config = {}) {
 		const polygon = super.create(origin, config);
@@ -52,6 +57,9 @@ export class RaycastPolygon extends ClockwiseSweepPolygon {
 		super._compute();
 		if (this.isCutByBarriers) {
 			cut.cutToLitFloors(this);
+		}
+		if (gridSpaces.isGridLight(this.config.source)) {
+			gridSpaces.snapToGridSpaces(this);
 		}
 	}
 
@@ -75,6 +83,8 @@ export class RaycastPolygon extends ClockwiseSweepPolygon {
 		copy.islands = this.islands;
 		copy.isCutByBarriers = this.isCutByBarriers;
 		copy.floorDrops = this.floorDrops;
+		copy.gridCells = this.gridCells;
+		copy.gridCellKeys = this.gridCellKeys;
 		return copy;
 	}
 

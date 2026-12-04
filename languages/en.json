@@ -68,6 +68,10 @@
 					"roofRange": "Eaves {eaves} · Ridge {ridge}",
 					"roofTaken": "Roof set by “{behavior}”, earlier on this region; this one's roof is left out."
 				}
+			},
+			"light": {
+				"grid-spaces": "Grid Spaces",
+				"grid-spaces-hint": "Light whole grid spaces: a space is lit when its centre is, within the light's radius by grid distance (a hexagon on hex grids), and is as bright as its centre."
 			}
 		},
 		"setting": {

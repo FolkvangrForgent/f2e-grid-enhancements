@@ -10,12 +10,14 @@
 // - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
 //   shape-validity.js), so core's requests to initialize every source cost little.
 // - A sound source's shape is a plain circle (sound.js).
+// - A light with the Grid Spaces option lights whole grid spaces, by grid distance (grid-spaces.js).
 // - A light's bright and dim radii, falloff and animation measure distance in 3D, to the floor it lights (light-shaders.js).
 // - Shapes, with their holes and islands, are meshed in the crate (visualizer/mesh.js) rather than by core's PolygonMesher,
 //   whenever the WebAssembly is loaded.
 
 import * as loaders from '../crate/loader.js';
 import * as sync from '../sync/index.js';
+import * as gridSpaces from './grid-spaces.js';
 import * as light from './light.js';
 import * as lightShaders from './light-shaders.js';
 import * as mode from './mode.js';
@@ -103,7 +105,22 @@ function lightSourceClass(Base) {
 		}
 
 		testPoint(point) {
+			if (gridSpaces.isGridLight(this)) {
+				const lit = gridSpaces.testGridPoint(this, point);
+				if (lit !== undefined) {
+					return lit;
+				}
+			}
 			return loaders.isWasmReady() ? light.testLightPoint(this, point) : super.testPoint(point);
+		}
+
+		// a light drawn by grid spaces is swept farther, its spaces then kept by grid distance (grid-spaces.js)
+		_getPolygonConfiguration() {
+			const config = super._getPolygonConfiguration();
+			if (gridSpaces.isGridLight(this)) {
+				config.radius *= gridSpaces.GRID_REACH;
+			}
+			return config;
 		}
 
 		// every layer's shader measures its distance in 3D, by the drops its mesh carries (zero where none are known)
@@ -196,4 +213,5 @@ export function install() {
 		canvasConfig.soundSourceClass = soundSourceClass(canvasConfig.soundSourceClass);
 		canvasConfig.groups.effects.groupClass = effectsGroupClass(canvasConfig.groups.effects.groupClass);
 	});
+	gridSpaces.install(shapeValidity.markSourceChanged);
 }

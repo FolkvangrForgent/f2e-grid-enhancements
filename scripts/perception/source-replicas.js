@@ -8,6 +8,7 @@
 
 import * as documentChanges from '../documents/document-changes.js';
 import * as sourceVolumes from '../documents/source-volumes.js';
+import * as gridSpaces from './grid-spaces.js';
 import * as mode from './mode.js';
 
 // By source id, on the viewed scene and level.
@@ -117,7 +118,7 @@ function syncReplicas() {
 		const sourceId = replicaSourceId(document);
 		const sourceClass = sourceClassOf(document);
 		const data = sourceData(document, level);
-		const signature = JSON.stringify(data);
+		const signature = JSON.stringify([data, document.getFlag('f2e-grid-enhancements', gridSpaces.FLAG) ?? false]);
 		let replica = replicasBySourceId.get(sourceId);
 		if (replica && replica instanceof sourceClass && signatureBySourceId.get(sourceId) === signature) {
 			continue;
@@ -126,6 +127,8 @@ function syncReplicas() {
 			destroyReplica(sourceId, flags);
 		}
 		replica = new sourceClass({sourceId, object: null});
+		// what it is drawn for, as a placeable's source has its document (grid-spaces.js)
+		replica.f2eDocument = document;
 		replicasBySourceId.set(sourceId, replica);
 		signatureBySourceId.set(sourceId, signature);
 		replica.initialize(data);

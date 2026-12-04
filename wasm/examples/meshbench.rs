@@ -10,7 +10,7 @@ fn main() {
 	let started = std::time::Instant::now();
 	let mut vertices = 0;
 	for _ in 0..100 {
-		vertices = mesh_shape(&pieces, &options, &[]).unwrap().depths.len();
+		vertices = mesh_shape(&pieces, &options, &[], &[]).unwrap().depths.len();
 	}
 	println!("{:.3} ms per mesh, {vertices} vertices", started.elapsed().as_secs_f64() * 10.0);
 	#[cfg(feature = "profile")]
