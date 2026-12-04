@@ -68,6 +68,14 @@ export function decodeMesh(output) {
 }
 
 // Throws when the module has not loaded.
+export function meshEncoded(encoded) {
+	return loaders.callWasm(exports => {
+		buffers.writeInput(exports, encoded);
+		return decodeMesh(buffers.readOutput(exports, exports.mesh_source_shape()));
+	});
+}
+
+// Throws when the module has not loaded.
 export function meshShape(shape, options) {
 	return loaders.callWasm(exports => {
 		buffers.writeInputParts(exports, meshInputParts(shape, options));

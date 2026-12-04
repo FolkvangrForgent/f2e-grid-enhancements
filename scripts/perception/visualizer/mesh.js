@@ -1,6 +1,7 @@
 // Meshing a source's shape, with its holes and islands, in the crate (wasm/src/mesh.rs) as core's PolygonMesher meshes a
 // plain outline: inset in passes for the soft edge, the depth running from the outline inwards, holes softened too.
 
+import * as caches from '../../cache.js';
 import * as loaders from '../../crate/loader.js';
 import * as meshCodec from '../../crate/mesh-codec.js';
 import * as logs from '../../foundry/log.js';
@@ -35,33 +36,48 @@ export function setSourceGeometry(source, shape, mesh) {
 // Shapes with at most this many points are meshed at once: a worker's round trip is not worth it.
 const MAX_POINTS_MESHED_AT_ONCE = 256;
 
-// Each shape's mesh, for the options it was made with.
-const meshByShape = new WeakMap();
+// Meshes by what they were made from (the encoded input: the options and every point), so a source made again with the same
+// shape (its colour changed, a barrier changed elsewhere in its reach) shows the same mesh at once.
+const meshByInput = caches.leastRecentlyUsed(128);
 
-const meshKey = ({offset, x, y, radius}) => `${offset}|${x}|${y}|${radius}`;
+// Two 32-bit FNV-1a hashes of the input's bytes, with its length.
+function inputKey(encoded) {
+	const bytes = new Uint8Array(encoded.buffer, encoded.byteOffset, encoded.byteLength);
+	let first = 0x811c9dc5;
+	let second = 0x01000193;
+	for (let index = 0; index < bytes.length; index++) {
+		first = Math.imul(first ^ bytes[index], 0x01000193);
+		second = Math.imul(second ^ bytes[index], 0x811c9dc5);
+	}
+	return `${encoded.length}:${first >>> 0}:${second >>> 0}`;
+}
+
 const pointCount = shape =>
 	[shape, ...(shape.islands ?? [])].reduce((count, piece) => count + piece.points.length / 2 + (piece.holes ?? []).reduce((holes, hole) => holes + hole.points.length / 2, 0), 0);
 const drawnShapeOf = source => source._visualShape ?? source.shape;
 
 // Meshes the source's shape and sets its geometry; false when the crate cannot (not loaded, a zero radius, nothing left to
-// mesh, or it failed), for core's mesher to. A large shape is meshed in the workers while they are up: until its mesh
-// arrives the shape shows meshed without its soft edge, which needs no insets, and then the source's geometry is made again
-// (shape-validity.js).
+// mesh, or it failed), for core's mesher to. A source's first mesh of a large shape (the canvas drawn, the view changed) is
+// made in the workers while they are up: until it arrives the shape shows meshed without its soft edge, which needs no
+// insets, and then the source's geometry is made again (shape-validity.js). A source that has a mesh is meshed again at once,
+// so its edge never flickers to the stand-in as it changes.
 export function updateSourceGeometry(source, shape) {
 	if (!loaders.isWasmReady() || !shape?.points || !(shape.config?.radius > 0)) {
 		return false;
 	}
 	const options = meshOptions(source, shape);
-	const key = meshKey(options);
-	let mesh = meshByShape.get(shape)?.key === key ? meshByShape.get(shape).mesh : null;
+	let mesh;
 	try {
-		if (!mesh && options.offset && workers.areFloorsWorkersReady() && pointCount(shape) > MAX_POINTS_MESHED_AT_ONCE) {
-			queueWorkerMesh(source, {shape, options, key});
+		const encoded = meshCodec.encodeMeshInput(shape, options);
+		const key = inputKey(encoded);
+		mesh = meshByInput.get(key);
+		if (!mesh && !source._geometry && options.offset && workers.areFloorsWorkersReady() && pointCount(shape) > MAX_POINTS_MESHED_AT_ONCE) {
+			queueWorkerMesh(source, {shape, encoded, key});
 			mesh = meshCodec.meshShape(shape, {...options, offset: 0});
 		} else if (!mesh) {
-			mesh = meshCodec.meshShape(shape, options);
+			mesh = meshCodec.meshEncoded(encoded);
 			if (mesh) {
-				meshByShape.set(shape, {key, mesh});
+				meshByInput.set(key, mesh);
 			}
 		}
 	} catch (error) {
@@ -90,12 +106,12 @@ function queueWorkerMesh(source, task) {
 	runWorkerMesh(source, job, task);
 }
 
-async function runWorkerMesh(source, job, {shape, options, key}) {
+async function runWorkerMesh(source, job, {shape, encoded, key}) {
 	job.running = true;
 	try {
-		const mesh = meshCodec.decodeMesh(await workers.meshInWorkers(meshCodec.encodeMeshInput(shape, options)));
+		const mesh = meshCodec.decodeMesh(await workers.meshInWorkers(encoded));
 		if (mesh) {
-			meshByShape.set(shape, {key, mesh});
+			meshByInput.set(key, mesh);
 			// only for the shape it still shows
 			if (drawnShapeOf(source) === shape) {
 				shapeValidity.markGeometryChanged(source);
