@@ -2,7 +2,7 @@
 // light's shape (walls, floors and darkness cutting it as for any light) holds its centre and its centre is within the light's
 // radius by the grid's own measure, elevation included. The light's shape becomes the union of its lit spaces, so on a hex
 // grid a light is a hexagon of hexes, and on a square grid it follows the diagonal rule. Each space is drawn as bright as its
-// centre (visualizer/mesh.js passes the spaces to the mesher, whose offsets make the shaders' distance the space's), and a
+// centre (visualizer/mesh.js passes the spaces to the mesher, which gives each space's vertices its distance for the shaders), and a
 // point is lit when its space is (perception/sources.js). Gridless scenes draw such lights as any other.
 
 import * as clippers from '../geometry/clipper.js';

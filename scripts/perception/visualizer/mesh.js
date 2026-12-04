@@ -135,20 +135,20 @@ async function runWorkerMesh(source, job, {shape, encoded, key}) {
 	}
 }
 
-// The layout core's mesher makes (PolygonMesher, not interleaved), with each vertex's drop (aDropValue) and distance offset
-// (aDistanceOffset, a grid space's): updated in place when the source has one.
+// The layout core's mesher makes (PolygonMesher, not interleaved), with each vertex's drop (aDropValue) and grid space's
+// distance (aCellDistance, −1 for none): updated in place when the source has one.
 // (PIXI's getBuffer throws for an attribute the geometry lacks)
 const bufferOf = (geometry, name) => (geometry?.attributes[name] ? geometry.getBuffer(name) : null);
 
-function writeGeometry(geometry, {vertices, depths, drops, offsets, indices}) {
+function writeGeometry(geometry, {vertices, depths, drops, cellDistances, indices}) {
 	const depthBuffer = bufferOf(geometry, 'aDepthValue');
 	const dropBuffer = bufferOf(geometry, 'aDropValue');
-	const offsetBuffer = bufferOf(geometry, 'aDistanceOffset');
-	if (geometry && depthBuffer && dropBuffer && offsetBuffer) {
+	const cellDistanceBuffer = bufferOf(geometry, 'aCellDistance');
+	if (geometry && depthBuffer && dropBuffer && cellDistanceBuffer) {
 		geometry.getBuffer('aVertexPosition').update(vertices);
 		depthBuffer.update(depths);
 		dropBuffer.update(drops);
-		offsetBuffer.update(offsets);
+		cellDistanceBuffer.update(cellDistances);
 		geometry.getIndex().update(indices);
 		return geometry;
 	}
@@ -157,23 +157,27 @@ function writeGeometry(geometry, {vertices, depths, drops, offsets, indices}) {
 		.addAttribute('aTextureCoord', [0, 0, 0, 1, 1, 1, 1, 0], 2)
 		.addAttribute('aDepthValue', depths, 1)
 		.addAttribute('aDropValue', drops, 1)
-		.addAttribute('aDistanceOffset', offsets, 1)
+		.addAttribute('aCellDistance', cellDistances, 1)
 		.addIndex(indices);
 }
 
-// A geometry core's mesher made gets zero drops (the light on its own plane), which the 3D shaders read (light-shaders.js).
+// A geometry core's mesher made gets zero drops (the light on its own plane) and no grid spaces (−1), which the 3D shaders read
+// (light-shaders.js).
 export function addZeroDrops(geometry) {
 	const positions = bufferOf(geometry, 'aVertexPosition');
 	if (!positions) {
 		return;
 	}
 	const vertexCount = positions.data.length / 2;
-	for (const name of ['aDropValue', 'aDistanceOffset']) {
+	for (const [name, value] of [
+		['aDropValue', 0],
+		['aCellDistance', -1]
+	]) {
 		const buffer = bufferOf(geometry, name);
 		if (!buffer) {
-			geometry.addAttribute(name, new Float32Array(vertexCount), 1);
+			geometry.addAttribute(name, new Float32Array(vertexCount).fill(value), 1);
 		} else if (buffer.data.length !== vertexCount) {
-			buffer.update(new Float32Array(vertexCount));
+			buffer.update(new Float32Array(vertexCount).fill(value));
 		}
 	}
 }

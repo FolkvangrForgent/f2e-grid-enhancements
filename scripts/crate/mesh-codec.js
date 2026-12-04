@@ -63,7 +63,7 @@ export function encodeMeshInput(shape, options) {
 	return encoded;
 }
 
-// {vertices, depths, drops, offsets, indices} as the typed arrays a PIXI geometry takes (16-bit indices while they fit); null for nothing.
+// {vertices, depths, drops, cellDistances, indices} as the typed arrays a PIXI geometry takes (16-bit indices while they fit); null for nothing.
 export function decodeMesh(output) {
 	if (!output.length) {
 		return null;
@@ -71,15 +71,15 @@ export function decodeMesh(output) {
 	const vertexCount = output[0];
 	const depthsStart = 1 + 2 * vertexCount;
 	const dropsStart = depthsStart + vertexCount;
-	const offsetsStart = dropsStart + vertexCount;
-	const indicesStart = offsetsStart + vertexCount + 1;
-	const indexCount = output[offsetsStart + vertexCount];
+	const cellDistancesStart = dropsStart + vertexCount;
+	const indicesStart = cellDistancesStart + vertexCount + 1;
+	const indexCount = output[cellDistancesStart + vertexCount];
 	const IndexArray = vertexCount > 65535 ? Uint32Array : Uint16Array;
 	return {
 		vertices: Float32Array.from(output.subarray(1, depthsStart)),
 		depths: Float32Array.from(output.subarray(depthsStart, dropsStart)),
-		drops: Float32Array.from(output.subarray(dropsStart, offsetsStart)),
-		offsets: Float32Array.from(output.subarray(offsetsStart, offsetsStart + vertexCount)),
+		drops: Float32Array.from(output.subarray(dropsStart, cellDistancesStart)),
+		cellDistances: Float32Array.from(output.subarray(cellDistancesStart, cellDistancesStart + vertexCount)),
 		indices: IndexArray.from(output.subarray(indicesStart, indicesStart + indexCount))
 	};
 }

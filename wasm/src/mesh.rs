@@ -8,9 +8,9 @@
 //! the light's shaders measure its distance in 3D. The drop is linear across one floor's plane, so where the shape spans floors
 //! in more than one plane each band is cut along the floors and every triangle lies on one; it is exact across each triangle.
 //!
-//! A light drawn by grid spaces (its shape their union) is cut along the spaces instead, and every vertex carries an offset
-//! (offset = distance² − the vertex's own distance² in plan, the drop then zero) so the shaders' distance is its space's
-//! distance at each vertex: each space is drawn as bright as its centre is by the grid's measure.
+//! A light drawn by grid spaces (its shape their union) is cut along the spaces instead, and every vertex carries its space's
+//! distance (−1 for a vertex of no space: the shaders then measure it), the same at each of a space's vertices, so each space
+//! is drawn at exactly its centre's distance by the grid's measure.
 
 use crate::geometry::{Box2, Path, bounding_box, clip_to_box, difference, intersection_shapes, signed_area, union};
 use i_overlay::core::fill_rule::FillRule;
@@ -66,8 +66,8 @@ pub struct Mesh {
 	pub vertices: Vec<f64>,
 	pub depths: Vec<f64>,
 	pub drops: Vec<f64>,
-	/// added to the squared distance the shaders measure (grid spaces); zero otherwise
-	pub offsets: Vec<f64>,
+	/// the distance the shaders take as is (a grid space's); −1 for them to measure it
+	pub cell_distances: Vec<f64>,
 	pub indices: Vec<u32>,
 }
 
@@ -210,18 +210,18 @@ pub fn mesh_shape(pieces: &[Vec<Path>], options: &MeshOptions, floors: &[FloorDr
 		for point in &triangulation.points {
 			let point: [f64; 2] = *point;
 			let (plan_x, plan_y) = if options.normalize { ((point[0] - options.x) / options.radius, (point[1] - options.y) / options.radius) } else { (point[0], point[1]) };
-			let (drop, offset) = match part {
-				Part::Cell(cell) => (0.0, cell.distance * cell.distance - (plan_x * plan_x + plan_y * plan_y)),
-				Part::Floor(_) if by_cells => cell_at(point).map_or((0.0, 0.0), |cell| (0.0, cell.distance * cell.distance - (plan_x * plan_x + plan_y * plan_y))),
+			let (drop, cell_distance) = match part {
+				Part::Cell(cell) => (0.0, cell.distance),
+				Part::Floor(_) if by_cells => (0.0, cell_at(point).map_or(-1.0, |cell| cell.distance)),
 				Part::Floor(floor) => {
 					let drop = floor.or_else(|| if split { floor_at(point) } else { floors.first() }).map_or(0.0, |floor| floor.at(point).max(0.0));
-					(if options.normalize { drop / options.drop_radius } else { drop }, 0.0)
+					(if options.normalize { drop / options.drop_radius } else { drop }, -1.0)
 				}
 			};
 			mesh.vertices.push(plan_x);
 			mesh.vertices.push(plan_y);
 			mesh.drops.push(drop);
-			mesh.offsets.push(offset);
+			mesh.cell_distances.push(cell_distance);
 			mesh.depths.push(depth_of(point, pass));
 		}
 		mesh.indices.extend(triangulation.indices.iter().map(|index| first + index));
@@ -379,9 +379,7 @@ mod tests {
 			let expected = if x < 100.0 { 0.25 } else { 0.5 };
 			for &index in triangle {
 				let index = index as usize;
-				let (vx, vy) = (mesh.vertices[2 * index], mesh.vertices[2 * index + 1]);
-				let distance = (vx * vx + vy * vy + mesh.drops[index].powi(2) + mesh.offsets[index]).sqrt();
-				assert!((distance - expected).abs() < 1e-9, "distance {distance} at ({vx}, {vy})");
+				assert_eq!(mesh.cell_distances[index], expected);
 			}
 		}
 	}

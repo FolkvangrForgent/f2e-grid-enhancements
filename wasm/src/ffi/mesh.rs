@@ -8,7 +8,7 @@ use crate::reader::Reader;
 /// a count, then for each its path count (its outline, then its holes) and each path's point count and coordinates; then the
 /// floors' drops as the lit floors' output ends with them (ffi/floors.rs push_floor_drops; a zero count for none); then the
 /// grid spaces of a light drawn by them as a count, then for each its distance, point count and coordinates. The output buffer
-/// gets the vertex count, the vertices' coordinates, their depths, their drops, their offsets, the index count and the indices; nothing when
+/// gets the vertex count, the vertices' coordinates, their depths, their drops, their grid spaces' distances (−1 for none), the index count and the indices; nothing when
 /// nothing is left to mesh. Returns how many f64s it holds.
 #[unsafe(no_mangle)]
 pub extern "C" fn mesh_source_shape() -> usize {
@@ -44,7 +44,7 @@ pub extern "C" fn mesh_source_shape() -> usize {
 			output.extend_from_slice(&mesh.vertices);
 			output.extend_from_slice(&mesh.depths);
 			output.extend_from_slice(&mesh.drops);
-			output.extend_from_slice(&mesh.offsets);
+			output.extend_from_slice(&mesh.cell_distances);
 			output.push(mesh.indices.len() as f64);
 			output.extend(mesh.indices.iter().map(|index| *index as f64));
 		}

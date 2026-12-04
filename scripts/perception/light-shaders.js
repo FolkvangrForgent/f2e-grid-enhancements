@@ -3,17 +3,17 @@
 // keyed on dist are circles on the floor however high the light is. A light's mesh carries each vertex's drop (aDropValue: how
 // far below the light the floor it lies on is, in radii; visualizer/mesh.js), linear across each triangle, so a variant of each
 // shader class reads it and takes dist as the distance in 3D. A drop of zero (a light on its floor, or a mesh core made) draws
-// as core does. A light drawn by grid spaces adds each vertex's distance offset (aDistanceOffset) to the squared distance, so
-// each space is as bright as its centre (grid-spaces.js).
+// as core does. A light drawn by grid spaces gives each vertex its space's distance (aCellDistance, −1 for none), which is
+// taken as is, so each space is exactly as bright as its centre (grid-spaces.js).
 
 const VERTEX_REWRITES = [
-	['attribute float aDepthValue;', 'attribute float aDepthValue;\n  attribute float aDropValue;\n  attribute float aDistanceOffset;'],
-	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;\n  varying float vDistanceOffset;'],
-	['vDepth = aDepthValue;', 'vDepth = aDepthValue;\n      vDrop = aDropValue;\n      vDistanceOffset = aDistanceOffset;']
+	['attribute float aDepthValue;', 'attribute float aDepthValue;\n  attribute float aDropValue;\n  attribute float aCellDistance;'],
+	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;\n  varying float vCellDistance;'],
+	['vDepth = aDepthValue;', 'vDepth = aDepthValue;\n      vDrop = aDropValue;\n      vCellDistance = aCellDistance;']
 ];
 const FRAGMENT_REWRITES = [
-	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;\n  varying float vDistanceOffset;'],
-	['float dist = distance(vUvs, vec2(0.5)) * 2.0;', 'vec2 planOffset = (vUvs - 0.5) * 2.0;\n  float dist = sqrt(max(dot(planOffset, planOffset) + vDrop * vDrop + vDistanceOffset, 0.0));']
+	['varying float vDepth;', 'varying float vDepth;\n  varying float vDrop;\n  varying float vCellDistance;'],
+	['float dist = distance(vUvs, vec2(0.5)) * 2.0;', 'float dist = vCellDistance >= 0.0 ? vCellDistance : length(vec3((vUvs - 0.5) * 2.0, vDrop));']
 ];
 
 const rewritten = (source, rewrites) =>

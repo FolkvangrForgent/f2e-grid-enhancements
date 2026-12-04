@@ -13,7 +13,7 @@ use std::cell::RefCell;
 
 /// The version of every buffer layout JavaScript and the crate exchange. Bumped whenever one changes, so
 /// scripts/crate/loader.js refuses a crate from another build rather than misreading it.
-pub const ABI_VERSION: u32 = 9;
+pub const ABI_VERSION: u32 = 10;
 
 thread_local! {
 	/// what JavaScript writes uploads and queries into
