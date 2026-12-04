@@ -3,7 +3,8 @@
 // radius by the grid's own measure, elevation included. The light's shape becomes the union of its lit spaces, so on a hex
 // grid a light is a hexagon of hexes, and on a square grid it follows the diagonal rule. Each space is drawn as bright as its
 // centre (visualizer/mesh.js passes the spaces to the mesher, which gives each space's vertices its distance for the shaders), and a
-// point is lit when its space is (perception/sources.js). Gridless scenes draw such lights as any other.
+// point is lit when its space is (perception/sources.js). Gridless scenes, and lights with an animation (whose patterns are
+// drawn in plan, across the spaces), draw such lights as any other.
 
 import * as clippers from '../geometry/clipper.js';
 import * as cut from './visualizer/cut.js';
@@ -19,7 +20,7 @@ export const GRID_REACH = Math.SQRT2;
 export const documentOf = source => source?.object?.document ?? source?.f2eDocument ?? null;
 
 export function isGridLight(source) {
-	if (source?.constructor?.sourceType !== 'light' || !globalThis.canvas?.grid || canvas.grid.isGridless) {
+	if (source?.constructor?.sourceType !== 'light' || !globalThis.canvas?.grid || canvas.grid.isGridless || source.data?.animation?.type) {
 		return false;
 	}
 	return !!documentOf(source)?.getFlag('f2e-grid-enhancements', FLAG);
@@ -119,21 +120,32 @@ export function testGridPoint(source, point) {
 	return gridDistance(source, {x: center.x, y: center.y, elevation: point.elevation ?? source.data.elevation ?? 0}) <= 1 + 1e-9;
 }
 
-// The Grid Spaces checkbox, after the light's attenuation in its ambient light's or token's sheet.
-function addCheckbox(sheet, element, attenuationName) {
+// The Grid Spaces checkbox, after the light's attenuation in its ambient light's or token's sheet; disabled while an animation
+// is chosen. prefix: where the light's data is in the form (config for an ambient light, light for a token).
+function addCheckbox(sheet, element, prefix) {
 	const name = `flags.f2e-grid-enhancements.${FLAG}`;
-	const attenuation = element.querySelector(`[name="${attenuationName}"]`)?.closest('.form-group');
+	const attenuation = element.querySelector(`[name="${prefix}.attenuation"]`)?.closest('.form-group');
 	if (!attenuation || element.querySelector(`[name="${name}"]`)) {
 		return;
 	}
 	const field = new foundry.data.fields.BooleanField({label: 'f2e-grid-enhancements.general.light.grid-spaces', hint: 'f2e-grid-enhancements.general.light.grid-spaces-hint'});
-	attenuation.after(field.toFormGroup({localize: true}, {name, value: !!sheet.document.getFlag('f2e-grid-enhancements', FLAG)}));
+	const group = field.toFormGroup({localize: true}, {name, value: !!sheet.document.getFlag('f2e-grid-enhancements', FLAG)});
+	attenuation.after(group);
+	const animation = element.querySelector(`[name="${prefix}.animation.type"]`);
+	const checkbox = group.querySelector(`[name="${name}"]`);
+	if (animation && checkbox) {
+		const update = () => {
+			checkbox.disabled = !!animation.value;
+		};
+		animation.addEventListener('change', update);
+		update();
+	}
 }
 
 export function install(markSourceChanged) {
-	Hooks.on('renderAmbientLightConfig', (sheet, element) => addCheckbox(sheet, element, 'config.attenuation'));
-	Hooks.on('renderTokenConfig', (sheet, element) => addCheckbox(sheet, element, 'light.attenuation'));
-	Hooks.on('renderPrototypeTokenConfig', (sheet, element) => addCheckbox(sheet, element, 'light.attenuation'));
+	Hooks.on('renderAmbientLightConfig', (sheet, element) => addCheckbox(sheet, element, 'config'));
+	Hooks.on('renderTokenConfig', (sheet, element) => addCheckbox(sheet, element, 'light'));
+	Hooks.on('renderPrototypeTokenConfig', (sheet, element) => addCheckbox(sheet, element, 'light'));
 	// the flag is no source data, so core keeps the shape: it is made again here
 	const onUpdate = (document, changes) => {
 		if (!foundry.utils.hasProperty(changes, `flags.f2e-grid-enhancements.${FLAG}`) && !foundry.utils.hasProperty(changes, `flags.f2e-grid-enhancements.-=${FLAG}`)) {
