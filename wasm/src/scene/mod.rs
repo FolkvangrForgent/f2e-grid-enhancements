@@ -65,7 +65,7 @@ pub struct Roof {
 	pub last_piece: Cell<usize>,
 }
 
-pub struct HeightRange {
+pub struct ElevationRange {
 	/// -1 for a wall on no level
 	pub level_index: i32,
 	pub bottom: f64,
@@ -80,7 +80,7 @@ pub struct Wall {
 	pub senses: [u8; TYPE_COUNT],
 	pub limited_types: u8,
 	pub level_indexes: Vec<i32>,
-	pub height_ranges: Vec<HeightRange>,
+	pub elevation_ranges: Vec<ElevationRange>,
 	pub start: [f64; 2],
 	pub end: [f64; 2],
 	pub normal: [f64; 2],

@@ -10,7 +10,7 @@
 //   masks and meshes. So are the lit floors' drops below the source (floorDrops), which a light's mesh carries so that its
 //   shaders measure distance in 3D (light-shaders.js).
 // - A light drawn by grid spaces becomes the union of its lit spaces (grid-spaces.js), with or without the 3D mode.
-// - Collisions are tested by the raycast (collision.js), with wall heights, levels and region barriers, whenever the
+// - Collisions are tested by the raycast (collision.js), with wall elevations, levels and region barriers, whenever the
 //   WebAssembly is loaded, whatever the mode.
 //
 // Core's own direct uses of ClockwiseSweepPolygon (a token's movement origin and constrained test points) are left to it.

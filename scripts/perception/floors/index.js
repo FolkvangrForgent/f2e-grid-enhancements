@@ -15,7 +15,7 @@ import * as workers from './workers.js';
 // A roof face counts whole while the source is above its plane (it sees the face's top side, even where that rises above it, as one sees a roof sloping toward one); a flat floor's plane is level, so for it
 // that is the same as being at or below the source.
 // A floor point is lit when a ray from the source to it gets through, by the raycast's barrier rules:
-// every barrier between the source and the floor, walls with their heights, region sides and faces, casts its shadow on it,
+// every barrier between the source and the floor, walls with their elevations, region sides and faces, casts its shadow on it,
 // projected from the source. Floors themselves cast shadows on the floors below them. On a sloped floor every shadow is still
 // the barrier projected from the source, only onto the floor's plane, so shadows stay polygons.
 //

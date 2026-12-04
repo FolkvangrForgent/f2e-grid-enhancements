@@ -37,7 +37,7 @@ function visibilityGroupClass(Base) {
 function detectThroughRaycast() {
 	// Core tests the point against the LOS polygon and the
 	// surfaces of the viewer's level, then sweeps the stretch of the ray in the target's level; this casts one raycast
-	// instead, so wall heights, levels, region surfaces and darkness sources count all along the ray, as for sound and
+	// instead, so wall elevations, levels, region surfaces and darkness sources count all along the ray, as for sound and
 	// auras. Every core configuration is handled: one-way walls by edgeDirectionMode (pf2e's hearing uses REVERSED),
 	// thresholds by useThreshold, and walls and darkness sources by edgeTypes and priority.
 	patches.addWhile(loaders.isWasmReady, 'foundry.canvas.perception.DetectionMode._testCollision', (wrapped, DetectionMode, visionSource, test, configOrLos = {}) => {

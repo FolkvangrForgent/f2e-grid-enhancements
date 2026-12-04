@@ -5,7 +5,7 @@
 //   in 3D instead, so core's edges, and the re-initialization of every source core asks for whenever a source with edges
 //   changes (AmbientLight#initializeLightSource, Token#initializeLightSource), are not needed. A darkness or priority light
 //   whose reach changes has the sources around it made again instead (cuttingReach).
-// - Points are tested by the raycast (testPoint), with wall heights, levels and region barriers, whenever the WebAssembly is
+// - Points are tested by the raycast (testPoint), with wall elevations, levels and region barriers, whenever the WebAssembly is
 //   loaded.
 // - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
 //   shape-validity.js), so core's requests to initialize every source cost little.

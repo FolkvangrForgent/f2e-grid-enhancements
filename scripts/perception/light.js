@@ -1,6 +1,6 @@
 // Core's tests for being lit or in darkness (EffectsCanvasGroup#testInsideLight and #testInsideDarkness: light
 // perception, vision blinded by darkness, sources suppressing each other, region behaviors suppressed by light or darkness)
-// use the source's drawn shape and a flat surface test, which miss wall heights, levels and barriers in 3D. Here the point
+// use the source's drawn shape and a flat surface test, which miss wall elevations, levels and barriers in 3D. Here the point
 // must be within the source's reach in plan (its polygon without walls: radius, angle, other sources' edges) and vertically
 // as core has it for lights (one without priority within its radius, a priority light at any height) and within its sphere
 // for darkness (the volume that occludes in 3D, documents/source-volumes.js), and no barrier

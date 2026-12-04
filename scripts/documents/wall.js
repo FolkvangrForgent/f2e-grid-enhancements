@@ -3,15 +3,15 @@ const OVERRIDE_FLAGS = {
 	bottom: {enabled: 'bottom-enabled', elevation: 'bottom-elevation', unbounded: -Infinity}
 };
 
-export function wallHeightOverride(wall, end) {
+export function wallElevationOverride(wall, end) {
 	const flags = wall.flags?.['f2e-grid-enhancements'];
 	const flagKeys = OVERRIDE_FLAGS[end];
-	return heightOverride(end, !!flags?.[flagKeys.enabled], flags?.[flagKeys.elevation]);
+	return elevationOverride(end, !!flags?.[flagKeys.enabled], flags?.[flagKeys.elevation]);
 }
 
 // An end's override from its checkbox and stored value: none unless enabled; an enabled one with no value is unbounded; one
 // that is not a number counts as no override.
-export function heightOverride(end, isEnabled, value) {
+export function elevationOverride(end, isEnabled, value) {
 	if (!isEnabled) {
 		return null;
 	}
@@ -21,6 +21,6 @@ export function heightOverride(end, isEnabled, value) {
 	return Number.isNaN(elevation) ? null : elevation;
 }
 
-export function wallHeightRange(ownBottom, ownTop, level) {
+export function wallElevationRange(ownBottom, ownTop, level) {
 	return {bottom: ownBottom ?? level?.elevation?.bottom ?? -Infinity, top: ownTop ?? level?.elevation?.top ?? Infinity};
 }

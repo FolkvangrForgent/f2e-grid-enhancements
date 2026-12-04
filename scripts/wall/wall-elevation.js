@@ -1,10 +1,10 @@
 import * as walls from '../documents/wall.js';
 
 export function install() {
-	Hooks.on('renderWallConfig', addWallHeightFields);
+	Hooks.on('renderWallConfig', addWallElevationFields);
 }
 
-function createWallHeightGroup(wallConfig, end, unbounded, placeholder) {
+function createWallElevationGroup(wallConfig, end, unbounded, placeholder) {
 	const field = new foundry.data.fields.ExtendedNumberField({
 		nullable: true,
 		initial: null,
@@ -39,15 +39,15 @@ function createWallHeightGroup(wallConfig, end, unbounded, placeholder) {
 	return group;
 }
 
-function addWallHeightFields(wallConfig, element) {
+function addWallElevationFields(wallConfig, element) {
 	if (element.querySelector('.f2e-grid-enhancements')) {
 		return;
 	}
 	const fieldset = document.createElement('fieldset');
 	fieldset.className = 'f2e-grid-enhancements';
 	fieldset.innerHTML = `<legend>${game.i18n.localize('f2e-grid-enhancements.general.wall.elevation')}</legend>`;
-	fieldset.append(createWallHeightGroup(wallConfig, 'top', Infinity, '∞'), createWallHeightGroup(wallConfig, 'bottom', -Infinity, '-∞'));
-	addHeightsHint(wallConfig, element, fieldset);
+	fieldset.append(createWallElevationGroup(wallConfig, 'top', Infinity, '∞'), createWallElevationGroup(wallConfig, 'bottom', -Infinity, '-∞'));
+	addElevationsHint(wallConfig, element, fieldset);
 	const footer = element.querySelector('footer.form-footer');
 	if (footer) {
 		footer.before(fieldset);
@@ -58,9 +58,9 @@ function addWallHeightFields(wallConfig, element) {
 
 const formatElevation = elevation => (elevation === Infinity ? '∞' : elevation === -Infinity ? '-∞' : String(Math.round(elevation * 100) / 100));
 
-// The height the wall has on each of its levels where it has one (every level, with the one range it has on all of them, when it
+// The elevation range the wall has on each of its levels where it has one (every level, with the one range it has on all of them, when it
 // lists none), as the raycast works it out (documents/wall.js, crate/scene-upload.js), following the window's fields as edited.
-function addHeightsHint(wallConfig, element, fieldset) {
+function addElevationsHint(wallConfig, element, fieldset) {
 	const scene = wallConfig.document.parent;
 	const hint = document.createElement('p');
 	hint.className = 'hint';
@@ -69,7 +69,7 @@ function addHeightsHint(wallConfig, element, fieldset) {
 		const enabled = fieldset.querySelector(`[name="flags.f2e-grid-enhancements.${end}-enabled"]`)?.checked;
 		const value = fieldset.querySelector(`[name="flags.f2e-grid-enhancements.${end}-elevation"]`)?.value;
 		// an empty field is saved as no value
-		return walls.heightOverride(end, enabled, value === '' ? null : value);
+		return walls.elevationOverride(end, enabled, value === '' ? null : value);
 	};
 	const update = () => {
 		const bottom = overrideFromForm('bottom');
@@ -77,7 +77,7 @@ function addHeightsHint(wallConfig, element, fieldset) {
 		const selected = element.querySelector('[name="levels"]')?.value ?? [...wallConfig.document.levels];
 		// a wall on no levels has one range, from the overrides alone, on every level
 		const isOnEveryLevel = !selected.length;
-		const rangeOn = level => walls.wallHeightRange(bottom, top, isOnEveryLevel ? null : level);
+		const rangeOn = level => walls.wallElevationRange(bottom, top, isOnEveryLevel ? null : level);
 		const levels = (isOnEveryLevel ? [...scene.levels.keys()] : selected)
 			.map(id => scene.levels.get(id))
 			.filter(level => level && rangeOn(level).top > rangeOn(level).bottom)

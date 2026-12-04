@@ -147,12 +147,12 @@ function addWall(upload, wall) {
 		return;
 	}
 	const limitedTypes = senses.reduce((mask, sense, typeIndex) => (sense === CONST.EDGE_SENSE_TYPES.LIMITED ? mask | (1 << typeIndex) : mask), 0);
-	const ownTop = walls.wallHeightOverride(wall, 'top');
-	const ownBottom = walls.wallHeightOverride(wall, 'bottom');
+	const ownTop = walls.wallElevationOverride(wall, 'top');
+	const ownBottom = walls.wallElevationOverride(wall, 'bottom');
 	const levelIndexes = levelIndexesOf(wall, index.levelIndexById);
 	const allHeightRanges = levelIndexes.length
-		? levelIndexes.map(levelIndex => ({levelIndex, ...walls.wallHeightRange(ownBottom, ownTop, index.levels[levelIndex].document)}))
-		: [{levelIndex: -1, ...walls.wallHeightRange(ownBottom, ownTop, null)}];
+		? levelIndexes.map(levelIndex => ({levelIndex, ...walls.wallElevationRange(ownBottom, ownTop, index.levels[levelIndex].document)}))
+		: [{levelIndex: -1, ...walls.wallElevationRange(ownBottom, ownTop, null)}];
 	// a range whose top is at or below its bottom (an override past the level's other end) stands nowhere
 	const heightRanges = allHeightRanges.filter(range => range.top > range.bottom);
 	if (!heightRanges.length) {

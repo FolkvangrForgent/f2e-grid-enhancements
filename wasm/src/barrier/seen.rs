@@ -13,7 +13,7 @@ pub struct SeenBarrier {
 }
 
 pub enum SeenShape {
-	/// a wall's height range or a stretch of a region side, standing from bottom to top at a and bottom_b to top_b at b; a door's
+	/// a wall's elevation range or a stretch of a region side, standing from bottom to top at a and bottom_b to top_b at b; a door's
 	/// state is read where it is used
 	Vertical { ax: f64, ay: f64, bx: f64, by: f64, bottom: f64, top: f64, bottom_b: f64, top_b: f64, is_door: bool },
 	/// a region face, lowered a hair (ELEVATION_HAIR); its edges are its primitive's
@@ -55,7 +55,7 @@ pub fn barriers_seen_from(scene: &Scene, from: &SeenFrom, bounds: &[f64; 6]) -> 
 					return;
 				}
 			}
-			for range in &wall.height_ranges {
+			for range in &wall.elevation_ranges {
 				if !from.active_levels.includes(range.level_index) {
 					continue;
 				}

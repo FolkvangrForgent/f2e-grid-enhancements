@@ -1,7 +1,7 @@
 //! Which of a scene's levels count. Levels are numbered by their order in the scene (scripts/crate/scene-upload.js).
 
 /// The levels a raycast or a source counts. A document lists the indexes of the levels it is on, none meaning every level;
-/// a level index of -1 (a wall's height range when it is on every level, a token on a level the scene does not have) is on
+/// a level index of -1 (a wall's elevation range when it is on every level, a token on a level the scene does not have) is on
 /// every level too.
 #[derive(Clone)]
 pub enum ActiveLevels {

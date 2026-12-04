@@ -1,4 +1,4 @@
-//! The lighting input as prepare reads it: the source and what it sees (vertical barriers: walls' height ranges and stretches
+//! The lighting input as prepare reads it: the source and what it sees (vertical barriers: walls' elevation ranges and stretches
 //! of region sides; horizontal ones: region faces), and the floors. gather writes the buffer, laid out as SourceView says.
 
 use super::occluders::Occluder;

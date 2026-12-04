@@ -372,7 +372,7 @@ impl<'a> Query<'a> {
 	}
 
 	/// [bottom, top) above, (bottom, top] below; an inclusive top makes 'above' [bottom, top].
-	fn is_within_height(&self, elevation: f64, bottom: f64, top: f64, top_inclusive: bool) -> bool {
+	fn is_elevation_within(&self, elevation: f64, bottom: f64, top: f64, top_inclusive: bool) -> bool {
 		if !self.is_above {
 			return bottom < elevation && elevation <= top;
 		}

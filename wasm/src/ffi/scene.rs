@@ -32,7 +32,7 @@ fn read_roof_index(reader: &mut Reader) -> Option<usize> {
 ///   minX, minY, maxX, maxY, edges (count, then the f64s), paths)
 /// - barrier count, then each: behavior, senses ×5, thresholds ×5, attenuation, direction (0 both, 1 in, 2 out)
 /// - primitive count, then each: kind (0 wall, 1 region side, 2 region face), mask, box ×6, then
-///   - wall: document, door, open, senses ×5, limited types, level indexes (count, then each), height ranges (count, then
+///   - wall: document, door, open, senses ×5, limited types, level indexes (count, then each), elevation ranges (count, then
 ///     level index, bottom, top each), startX, startY, endX, endY, normalX, normalY, edge direction, thresholds ×5, attenuation
 ///   - side: document, bottom, top, top inclusive, level indexes, barrier indices (count, then each), roof (-1 none), edges
 ///   - face: document, elevation, top (0 / 1), bottom, top, top inclusive, level indexes, surfaces (count, then types and
@@ -97,14 +97,14 @@ fn upload_static(scene: &mut Scene, data: &[f64]) -> bool {
 				let limited_types = reader.next() as u8;
 				let level_indexes = reader.indices();
 				let range_count = reader.count();
-				let height_ranges = (0..range_count).map(|_| HeightRange { level_index: reader.index(), bottom: reader.next(), top: reader.next() }).collect();
+				let elevation_ranges = (0..range_count).map(|_| ElevationRange { level_index: reader.index(), bottom: reader.next(), top: reader.next() }).collect();
 				let start = [reader.next(), reader.next()];
 				let end = [reader.next(), reader.next()];
 				let normal = [reader.next(), reader.next()];
 				let edge_direction = reader.next() as u8;
 				let thresholds = reader.array::<TYPE_COUNT>();
 				let attenuation = reader.flag();
-				Primitive::Wall(Wall { document, is_door, is_open, senses, limited_types, level_indexes, height_ranges, start, end, normal, edge_direction, thresholds, attenuation })
+				Primitive::Wall(Wall { document, is_door, is_open, senses, limited_types, level_indexes, elevation_ranges, start, end, normal, edge_direction, thresholds, attenuation })
 			}
 			1 => {
 				let document = reader.index();

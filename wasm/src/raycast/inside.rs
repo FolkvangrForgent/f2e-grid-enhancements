@@ -49,7 +49,7 @@ impl Query<'_> {
 			Some(roof) => roof_height(&scene.roofs[roof], x, y),
 			None => volume.top,
 		};
-		if !self.is_within_height(elevation, volume.bottom, top, volume.top_inclusive) || !self.active_levels.includes_any(&volume.level_indexes) {
+		if !self.is_elevation_within(elevation, volume.bottom, top, volume.top_inclusive) || !self.active_levels.includes_any(&volume.level_indexes) {
 			return;
 		}
 		if is_point_inside_edges_toward(&volume.edges, x, y, self.delta[0], self.delta[1], 1.0) {
@@ -72,7 +72,7 @@ impl Query<'_> {
 				let heading_out = (unit[0] * self.delta[0]) / radius[0] + (unit[1] * self.delta[1]) / radius[1] + (unit[2] * self.delta[2]) / radius[2];
 				distance_squared < 1.0 || (distance_squared == 1.0 && heading_out < 0.0)
 			}
-			None => self.is_within_height(elevation, token.bottom, token.top, false) && is_point_inside_edges_toward(&token.edges, x, y, self.delta[0], self.delta[1], 1.0),
+			None => self.is_elevation_within(elevation, token.bottom, token.top, false) && is_point_inside_edges_toward(&token.edges, x, y, self.delta[0], self.delta[1], 1.0),
 		};
 		if is_inside {
 			self.add_inside_hit(HitKind::Token, token.document, scene.volumes.len() + index);

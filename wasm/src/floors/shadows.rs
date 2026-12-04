@@ -1,4 +1,4 @@
-//! The shadows the barriers between a floor and the source cast on the floor, projected from the source: walls' height ranges
+//! The shadows the barriers between a floor and the source cast on the floor, projected from the source: walls' elevation ranges
 //! and stretches of region sides (wall shadows), and region faces (face shadows). A barrier reaching the source's own height
 //! hides everything beyond it, which the visibility polygon's segments say; any other shadow is an area.
 
@@ -100,7 +100,7 @@ impl Shadows {
 	}
 }
 
-/// Every vertical barrier's shadow: walls' height ranges and stretches of region sides.
+/// Every vertical barrier's shadow: walls' elevation ranges and stretches of region sides.
 pub fn add_wall_shadows(view: &FloorView, shadows: &mut Shadows) {
 	for (index, vertical) in view.scene.verticals.iter().enumerate() {
 		if vertical.document == view.own_solid {

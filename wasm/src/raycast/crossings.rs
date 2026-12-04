@@ -69,9 +69,10 @@ impl Query<'_> {
 		let is_at_start = found.start_side == 0.0;
 		let is_at_end = !is_at_start && found.end_side == 0.0;
 
-		// one height range per level the wall is on; a ray along a floor meets the walls standing on it, not those below
+		// one elevation range per level the wall is on; a ray along a floor meets the walls standing on it, not those below
 		let elevation = self.origin[2] + self.delta[2] * t;
-		let Some(crossed_range) = wall.height_ranges.iter().find(|range| self.active_levels.includes(range.level_index) && self.is_within_height(elevation, range.bottom, range.top, false)) else {
+		let Some(crossed_range) = wall.elevation_ranges.iter().find(|range| self.active_levels.includes(range.level_index) && self.is_elevation_within(elevation, range.bottom, range.top, false))
+		else {
 			return;
 		};
 
@@ -143,7 +144,7 @@ impl Query<'_> {
 				Some(roof) => roof_height(roof, self.origin[0] + self.delta[0] * t, self.origin[1] + self.delta[1] * t),
 				None => top,
 			};
-			if !self.is_within_height(elevation, bottom, side_top, top_inclusive) {
+			if !self.is_elevation_within(elevation, bottom, side_top, top_inclusive) {
 				continue;
 			}
 			let point = self.point_at_elevation(t, elevation);
