@@ -49,4 +49,7 @@ const manifest = fs
 	.replaceAll('#{CHANGELOG}#', changelogUrl)
 	.replaceAll('#{README}#', readmeUrl);
 fs.writeFileSync('build/module.json', manifest);
+// the crate's URL carries the version (scripts/crate/loader.js)
+const loaderPath = 'build/scripts/crate/loader.js';
+fs.writeFileSync(loaderPath, fs.readFileSync(loaderPath, 'utf8').replaceAll('#{VERSION}#', version));
 console.log(`Built f2e-grid-enhancements ${version} in build/`);
