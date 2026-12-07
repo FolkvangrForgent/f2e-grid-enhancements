@@ -10,6 +10,8 @@
 				"elevation": "Wall Elevation"
 			},
 			"scene": {
+				"auto-change-level": "Auto Change Level",
+				"auto-change-level-hint": "Move a token to the level its elevation is in when it stops moving.\nNeeds levels with no gaps or overlaps.",
 				"absolute-elevation": "Absolute Elevation",
 				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level."
 			},
