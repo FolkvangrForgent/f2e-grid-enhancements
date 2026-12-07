@@ -1,5 +1,6 @@
 import * as constants from './constants.js';
 import * as loaders from './crate/loader.js';
+import * as distance from './distance.js';
 import * as patches from './foundry/patch.js';
 import * as settings from './foundry/setting.js';
 import * as raycast from './raycast.js';
@@ -25,7 +26,8 @@ Hooks.once('init', () => {
 		raycastBarriersBatch: raycast.raycastBarriersBatch,
 		raycastRegionsBatch: raycast.raycastRegionsBatch,
 		raycastTokensBatch: raycast.raycastTokensBatch,
-		raycastSourcesBatch: raycast.raycastSourcesBatch
+		raycastSourcesBatch: raycast.raycastSourcesBatch,
+		distance: distance.distance
 	});
 });
 
