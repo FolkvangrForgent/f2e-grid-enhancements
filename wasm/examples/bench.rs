@@ -5,14 +5,14 @@ fn main() {
 	let path = args.next().expect("an input file");
 	let runs: usize = args.next().map(|runs| runs.parse().unwrap()).unwrap_or(5);
 	let bytes = std::fs::read(path).unwrap();
-	let input: Vec<f64> = bytes.chunks_exact(8).map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap())).collect();
-	f2e_grid::floors::lit_floors_from(&input);
+	let input: Vec<f64> = bytes.as_chunks::<8>().0.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect();
+	f2e_grid::floors::lit_floors_with_drops(&input);
 	#[cfg(feature = "profile")]
 	f2e_grid::profile::take();
 	let started = std::time::Instant::now();
 	let mut lit = Vec::new();
 	for _ in 0..runs {
-		lit = f2e_grid::floors::lit_floors_from(&input);
+		lit = f2e_grid::floors::lit_floors_with_drops(&input).0;
 	}
 	let area: f64 = lit
 		.iter()

@@ -7,12 +7,15 @@ import * as logs from '../../foundry/log.js';
 import * as workers from '../workers/index.js';
 import * as shapeValidity from '../shape-validity.js';
 
-// The geometry for a shape, as the source's _updateGeometry needs it: offset for its soft edge, normalized to its radius.
+// As core's _updateGeometry meshes: offset for the soft edge, normalized to the radius; a light's with its floors' drops.
 function meshOptions(source, shape) {
 	const {x, y} = shape.origin;
 	const radius = shape.config.radius;
 	const offset = source._flags.renderSoftEdges ? source.constructor.EDGE_OFFSET * (canvas.scene._source.grid.size / 100) : 0;
-	return {offset, normalize: true, x, y, radius};
+	const floorDrops = source.constructor.sourceType === 'light' ? (shape.floorDrops ?? null) : null;
+	// drops in the light's own radius, its sphere's: core caps the shape's at the scene's size
+	const dropRadius = source.radius > 0 && Number.isFinite(source.radius) ? source.radius : radius;
+	return {offset, normalize: true, x, y, radius, dropRadius, floorDrops};
 }
 
 // Sets the source's geometry from a mesh, as core's _updateGeometry does from its mesher's.
@@ -108,14 +111,37 @@ async function meshInWorkers(source, {shape, encoded, key}) {
 	}
 }
 
-// The layout core's mesher makes (PolygonMesher, not interleaved): updated in place when the source has one.
-function writeGeometry(geometry, {vertices, depths, indices}) {
+// The layout core's mesher makes (PolygonMesher, not interleaved), with each vertex's drop (aDropValue): updated in place when
+// the source has one.
+function writeGeometry(geometry, {vertices, depths, drops, indices}) {
 	const depthBuffer = geometry?.getBuffer('aDepthValue');
-	if (geometry && depthBuffer) {
+	const dropBuffer = geometry?.getBuffer('aDropValue');
+	if (geometry && depthBuffer && dropBuffer) {
 		geometry.getBuffer('aVertexPosition').update(vertices);
 		depthBuffer.update(depths);
+		dropBuffer.update(drops);
 		geometry.getIndex().update(indices);
 		return geometry;
 	}
-	return new PIXI.Geometry().addAttribute('aVertexPosition', vertices, 2).addAttribute('aTextureCoord', [0, 0, 0, 1, 1, 1, 1, 0], 2).addAttribute('aDepthValue', depths, 1).addIndex(indices);
+	return new PIXI.Geometry()
+		.addAttribute('aVertexPosition', vertices, 2)
+		.addAttribute('aTextureCoord', [0, 0, 0, 1, 1, 1, 1, 0], 2)
+		.addAttribute('aDepthValue', depths, 1)
+		.addAttribute('aDropValue', drops, 1)
+		.addIndex(indices);
+}
+
+// A geometry core's mesher made gets zero drops (the light on its own plane), which the 3D shaders read (light-shaders.js).
+export function addZeroDrops(geometry) {
+	const positions = geometry?.getBuffer('aVertexPosition');
+	if (!positions) {
+		return;
+	}
+	const vertexCount = positions.data.length / 2;
+	const dropBuffer = geometry.getBuffer('aDropValue');
+	if (!dropBuffer) {
+		geometry.addAttribute('aDropValue', new Float32Array(vertexCount), 1);
+	} else if (dropBuffer.data.length !== vertexCount) {
+		dropBuffer.update(new Float32Array(vertexCount));
+	}
 }

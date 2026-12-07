@@ -3,8 +3,8 @@
 use super::scene::with_scene;
 use super::{push_paths, push_pieces, with_input, write_output};
 use crate::floors::gather::{GatherQuery, gather};
-use crate::floors::lit_floors_from;
-use crate::geometry::intersection_shapes;
+use crate::floors::lit_floors_with_drops;
+use crate::geometry::{Path, intersection_shapes};
 use crate::reader::Reader;
 
 /// The gather query, laid out as flat f64s: slot, sourceX, sourceY, sourceElevation, type index, radius, externalRadius,
@@ -59,11 +59,31 @@ pub extern "C" fn gather_floors() -> usize {
 }
 
 /// Lights the lighting input in the input buffer; returns how many f64s the output buffer holds: the lit paths, as a count,
-/// then each path's point count and its coordinates.
+/// then each path's point count and its coordinates; then the floors' drops (push_floor_drops).
 #[unsafe(no_mangle)]
 pub extern "C" fn lit_floors() -> usize {
-	let lit = with_input(lit_floors_from);
-	write_output(|output| push_paths(output, &lit))
+	let (lit, floors) = with_input(lit_floors_with_drops);
+	write_output(|output| {
+		push_paths(output, &lit);
+		push_floor_drops(output, &floors);
+	})
+}
+
+/// Each floor's lit part with how far below the source it lies: a count, then for each its drop (pixels) as d, dx, dy (d + dx x
+/// + dy y) and its paths. Floors in the same plane are one entry. The mesher reads them (crate::mesh::FloorDrop).
+fn push_floor_drops(output: &mut Vec<f64>, floors: &[crate::floors::FloorLit]) {
+	let mut planes: Vec<([f64; 3], Vec<Path>)> = Vec::new();
+	for floor in floors {
+		match planes.iter_mut().find(|(drop, _)| *drop == floor.drop) {
+			Some((_, paths)) => paths.extend(floor.paths.iter().cloned()),
+			None => planes.push((floor.drop, floor.paths.clone())),
+		}
+	}
+	output.push(planes.len() as f64);
+	for (drop, paths) in &planes {
+		output.extend_from_slice(drop);
+		push_paths(output, paths);
+	}
 }
 
 /// Cuts a shape by lit floors: the input buffer holds the shape's paths, then the lit paths (each a count, then each path's

@@ -13,6 +13,7 @@ import * as sourceClasses from './sources.js';
 import * as surfaceReveal from './surface-reveal.js';
 import * as visibilityGroup from './visibility-group.js';
 import * as vision from './vision.js';
+import * as visionRange from './vision-range.js';
 import * as visualizer from './visualizer/index.js';
 
 export function install() {
@@ -28,6 +29,7 @@ export function install() {
 	sound.install();
 	visibilityGroup.install();
 	vision.install();
+	visionRange.install();
 	visualizer.install();
 	surfaceReveal.install();
 	// so the canvas, and every source, polygon and test on it, is made only once the crate has loaded or failed

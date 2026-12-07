@@ -21,8 +21,9 @@ export function gatherLightingInput(index, {origin, type, level, radius = Infini
 	} else {
 		encoded.push(-1);
 	}
-	// a light or darkness casts onto surfaces within its sphere (the volume it has in 3D); vision and sound reach in plan
-	const sphereReach = (type === 'light' || type === 'darkness') && sphereRadius > 0 ? sphereRadius : Infinity;
+	// a light or darkness casts onto surfaces within its sphere (the volume it has in 3D), and a vision range sees within its
+	// own (a line of sight's is unbounded); sound reaches in plan
+	const sphereReach = (type === 'light' || type === 'darkness' || type === 'sight') && sphereRadius > 0 ? sphereRadius : Infinity;
 	encoded.push(priority, sphereReach);
 	return loaders.callWasm(exports => {
 		buffers.writeInput(exports, encoded);
@@ -55,6 +56,16 @@ function decodePieces(output) {
 		pieces.push(outline);
 	}
 	return pieces;
+}
+
+// What follows the lit paths in the lit floors' output: each floor's lit part with its drop below the source (as the mesher
+// reads it, crate/mesh-codec.js).
+export function floorDropsOf(encodedLit) {
+	let offset = 1;
+	for (let path = 0; path < encodedLit[0]; path++) {
+		offset += 1 + 2 * encodedLit[offset];
+	}
+	return offset < encodedLit.length ? encodedLit.subarray(offset) : null;
 }
 
 export function piecesCutToLitFloors(points, encodedLit) {

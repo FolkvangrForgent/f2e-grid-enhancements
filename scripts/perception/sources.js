@@ -10,16 +10,19 @@
 // - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
 //   shape-validity.js), so core's requests to initialize every source cost little.
 // - A sound source's shape is a plain circle (sound.js).
+// - A light's bright and dim radii, falloff and animation measure distance in 3D, to the floor it lights (light-shaders.js).
 // - Shapes, with their holes and islands, are meshed in the crate (visualizer/mesh.js) rather than by core's PolygonMesher,
 //   whenever the WebAssembly is loaded.
 
 import * as loaders from '../crate/loader.js';
 import * as sync from '../sync.js';
 import * as light from './light.js';
+import * as lightShaders from './light-shaders.js';
 import * as mode from './mode.js';
 import * as shapeValidity from './shape-validity.js';
 import * as sound from './sound.js';
 import * as visibilityGroup from './visibility-group.js';
+import * as visionRange from './vision-range.js';
 import * as mesh from './visualizer/mesh.js';
 
 // An active darkness or priority light's range and what decides it; null for other sources.
@@ -101,9 +104,19 @@ function lightSourceClass(Base) {
 			return light.testLightPoint(this, point);
 		}
 
+		// every layer's shader measures its distance in 3D, by the drops its mesh carries (zero where none are known)
+		_configureShaders() {
+			const shaders = super._configureShaders();
+			for (const layer in shaders) {
+				shaders[layer] = lightShaders.shaderIn3d(shaders[layer]);
+			}
+			return shaders;
+		}
+
 		_updateGeometry() {
 			if (!mesh.updateSourceGeometry(this, this.shape)) {
 				super._updateGeometry();
+				mesh.addZeroDrops(this._geometry);
 			}
 		}
 	};
@@ -135,6 +148,15 @@ function visionSourceClass(Base) {
 
 		get isPreview() {
 			return super.isPreview || visibilityGroup.isLeftOut(this);
+		}
+
+		// the vision and light-perception ranges in 3D (vision-range.js)
+		_createRestrictedPolygon() {
+			return visionRange.rangePolygon(this, this.radius || this.data.externalRadius, 'vision') ?? super._createRestrictedPolygon();
+		}
+
+		_createLightPolygon() {
+			return visionRange.rangePolygon(this, this.lightRadius, 'light') ?? super._createLightPolygon();
 		}
 
 		_updateGeometry() {
