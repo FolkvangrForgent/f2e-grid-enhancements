@@ -1,5 +1,14 @@
 {
 	"f2e-grid-enhancements": {
-		"name": "Grid Enhancements"
+		"name": "Grid Enhancements",
+		"general": {
+			"crate": {
+				"failed": "Grid Enhancements could not load its WebAssembly module and is off. Rebuild or reinstall the module, then reload.",
+				"crashed": "Grid Enhancements' WebAssembly module failed. Reload to recover; see the console for details."
+			},
+			"wall": {
+				"elevation": "Wall Elevation"
+			}
+		}
 	}
 }
