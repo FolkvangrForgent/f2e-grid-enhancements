@@ -215,6 +215,21 @@
 						"name": "Cone Template Snapping Angle"
 					}
 				}
+			},
+			"system": {
+				"f2e": {
+					"title": "Pathfinder 2e & Starfinder 2e",
+					"aura": {
+						"defeated-disable": {
+							"name": "Disable Auras on Defeated Creatures",
+							"hint": "Auras do not emit or appear on defeated or dead creatures."
+						}
+					},
+					"reach-exception": {
+						"name": "Default Reach Exception",
+						"hint": "Use the 10 foot reach exception as called out in the rules on square and hex maps."
+					}
+				}
 			}
 		}
 	}
