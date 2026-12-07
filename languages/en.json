@@ -8,6 +8,43 @@
 			},
 			"wall": {
 				"elevation": "Wall Elevation"
+			},
+			"behavior": {
+				"barrier": {
+					"label": "Define Barrier",
+					"hint": "Barriers at the Region's bottom, top or sides with options for restriction types and directions.",
+					"surface": "Surface",
+					"directions": {
+						"both": "Both ways",
+						"in": "Only going into the Region",
+						"out": "Only going out of the Region"
+					},
+					"fields": {
+						"sides": "Sides",
+						"roof": {
+							"shape": "Roof",
+							"ridge": "Ridge Position",
+							"ridge-hint": "Where the ridge sits across the region, in percent from the left (facing the direction): 50 is a gable, 0 or 100 a shed, between a saltbox.",
+							"ridgeCount": "Ridge Count",
+							"ridgeCount-hint": "How many ridges run across the region: a sawtooth or a row of gables.",
+							"lowerGable": "Lower Gable",
+							"lowerGable-hint": "How much of each ridge end, from the eaves up, is a vertical gable: 0 is a hip, 100 a gable, between a half-hip.",
+							"upperGable": "Upper Gable",
+							"upperGable-hint": "How much of each ridge end, from the ridge down, is a gable set back on the hip (a Dutch gable).",
+							"pitch": "Pitch",
+							"pitch-hint": "How steeply the roof rises from the region's bottom (flatter if the region's top is lower than the ridge).",
+							"show": "Reveal Top",
+							"show-hint": "Off: the top still hides what is beneath it, but is never lit or explored."
+						}
+					},
+					"roofs": {
+						"manual": "Manual",
+						"auto": "Auto"
+					},
+					"roofRange": "Eaves {eaves} · Ridge {ridge}",
+					"roofTaken": "Roof set by “{behavior}”, earlier on this region; this one's roof is left out.",
+					"sidesUnderRoof": "A roof's gable ends are part of the roof, so they follow Top"
+				}
 			}
 		}
 	}
