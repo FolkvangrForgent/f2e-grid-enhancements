@@ -29,6 +29,23 @@
 					"shape-hexagon": "Hexagon",
 					"tidying-simplify": "Simplify",
 					"tidying-smooth": "Smooth"
+				},
+				"tiles": {
+					"create": "Create Shapes from Controlled Tiles",
+					"control": "Control the Tiles whose area you want as Shapes.",
+					"none": "You are not controlling any Tiles!",
+					"empty": "The controlled Tiles have no opaque area at this threshold.",
+					"options": {
+						"create": "Create Shapes",
+						"resolution": "Resolution",
+						"resolution-low": "Low",
+						"resolution-medium": "Medium",
+						"resolution-high": "High",
+						"resolution-full": "Full",
+						"smoothing": "Smoothing",
+						"smoothing-hint": "How much the outline is smoothed. 0 is unsmoothed.",
+						"threshold-hint": "How opaque a pixel must be to count. 0 is the tile rectangle."
+					}
 				}
 			},
 			"behavior": {
