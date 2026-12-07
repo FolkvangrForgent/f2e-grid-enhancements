@@ -7,6 +7,7 @@ import * as convert from './convert.js';
 import * as flatten from './flatten.js';
 import * as gridPointTool from './grid-point-tool.js';
 import * as surfaceFeatures from './surface-features.js';
+import * as tile from './tile.js';
 
 export function install() {
 	coreHandoff.install();
@@ -18,4 +19,5 @@ export function install() {
 	sheet.install();
 	gridPointTool.install();
 	flatten.install();
+	tile.install();
 }
