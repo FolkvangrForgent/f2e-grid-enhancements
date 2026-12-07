@@ -8,6 +8,8 @@ import * as mode from './mode.js';
 import * as raycastPolygons from './raycast-polygon.js';
 import * as sound from './sound.js';
 import * as sourceClasses from './sources.js';
+import * as surfaceMemory from './surface-memory.js';
+import * as surfaceReveal from './surface-reveal.js';
 import * as vision from './vision.js';
 import * as visualizer from './visualizer/index.js';
 
@@ -22,6 +24,8 @@ export function install() {
 	sound.install();
 	vision.install();
 	visualizer.install();
+	surfaceReveal.install();
+	surfaceMemory.install();
 	// so the canvas, and every source, polygon and test on it, is made only once the crate has loaded or failed
 	patches.add('foundry.Game.prototype.initializeCanvas', async (wrapped, _game, ...args) => {
 		await loaders.wasmReady;

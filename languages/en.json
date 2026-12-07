@@ -76,6 +76,10 @@
 					"reveal-under-surfaces": {
 						"name": "Reveal Under Surfaces",
 						"hint": "Hide higher levels' art and Surface-occlusion tiles wherever a token can see into an occluding surface above it, such as a roofed room seen through its door.\nCore hides them only while the token stands under the surface."
+					},
+					"remember-under-surfaces": {
+						"name": "Remember Under Surfaces",
+						"hint": "With Reveal Under Surfaces on, explored areas keep showing what a token saw under a surface after it leaves.\nSaved with each user's fog of war, and cleared when the fog is reset."
 					}
 				},
 				"detection": {
