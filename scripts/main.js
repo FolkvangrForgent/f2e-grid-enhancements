@@ -35,6 +35,9 @@ Hooks.once('init', () => {
 		raycastSourcesBatch: raycast.raycastSourcesBatch,
 		distance: distance.distance
 	});
+	if (['pf2e', 'sf2e'].includes(game.system.id)) {
+		import('./system/f2e/index.js').then(f2e => f2e.install());
+	}
 });
 
 // API.md: once Foundry is ready and the WebAssembly has loaded or failed
