@@ -1,6 +1,36 @@
+import * as constants from './constants.js';
+import * as loaders from './crate/loader.js';
 import * as patches from './foundry/patch.js';
 import * as settings from './foundry/setting.js';
+import * as raycast from './raycast.js';
+import * as sync from './sync.js';
 
 patches.install();
+// a crate that cannot load leaves the module off for the session
+loaders.wasmReady.then(isLoaded => isLoaded || patches.turnOff());
 settings.install();
+sync.install();
 
+Hooks.once('init', () => {
+	game.modules.get(constants.MODULE_ID).api = Object.freeze({
+		raycastReady: loaders.wasmReady,
+		raycastBarriers: raycast.raycastBarriers,
+		raycastRegions: raycast.raycastRegions,
+		raycastTokens: raycast.raycastTokens,
+		raycastSources: raycast.raycastSources,
+		raycastBarriersBatch: raycast.raycastBarriersBatch,
+		raycastRegionsBatch: raycast.raycastRegionsBatch,
+		raycastTokensBatch: raycast.raycastTokensBatch,
+		raycastSourcesBatch: raycast.raycastSourcesBatch
+	});
+});
+
+// API.md: once Foundry is ready and the WebAssembly has loaded or failed
+Hooks.once('ready', () =>
+	loaders.wasmReady.then(isRaycastLoaded => {
+		if (!isRaycastLoaded) {
+			ui.notifications.error('f2e-grid-enhancements.general.crate.failed', {localize: true, permanent: true});
+		}
+		Hooks.callAll('f2eGridEnhancements.ready', game.modules.get(constants.MODULE_ID).api, isRaycastLoaded);
+	})
+);
