@@ -10,7 +10,8 @@
 // - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
 //   shape-validity.js), so core's requests to initialize every source cost little.
 // - A sound source's shape is a plain circle (sound.js).
-// - Shapes with holes and islands are meshed whole (visualizer/mesh.js).
+// - Shapes, with their holes and islands, are meshed in the crate (visualizer/mesh.js) rather than by core's PolygonMesher,
+//   whenever the WebAssembly is loaded.
 
 import * as loaders from '../crate/loader.js';
 import * as sync from '../sync.js';
@@ -43,8 +44,12 @@ const SourceMixin = Base =>
 			const result = this.#passingOnChangeOfReach(() => {
 				const updateIdBefore = this.updateId;
 				const initialized = super.initialize(data, options);
+				// a kept shape gets its new mesh by configuring again, as core does after making a shape
+				const isGeometryChanged = shapeValidity.takeGeometryChange(this);
 				if (this.updateId !== updateIdBefore) {
 					shapeValidity.recordShapeMade(this);
+				} else if (isGeometryChanged && this.attached && !this.data.disabled) {
+					this._configure({});
 				}
 				return initialized;
 			});
@@ -96,7 +101,9 @@ function lightSourceClass(Base) {
 		}
 
 		_updateGeometry() {
-			return mesh.meshingShape(this.shape, () => super._updateGeometry());
+			if (!mesh.updateSourceGeometry(this, this.shape)) {
+				super._updateGeometry();
+			}
 		}
 	};
 }
@@ -112,7 +119,9 @@ function darknessSourceClass(Base) {
 		}
 
 		_updateGeometry() {
-			return mesh.meshingShape(this._visualShape ?? this.shape, () => super._updateGeometry());
+			if (!mesh.updateSourceGeometry(this, this._visualShape ?? this.shape)) {
+				super._updateGeometry();
+			}
 		}
 	};
 }
@@ -120,7 +129,9 @@ function darknessSourceClass(Base) {
 function visionSourceClass(Base) {
 	return class F2eVisionSource extends SourceMixin(Base) {
 		_updateGeometry() {
-			return mesh.meshingShape(this.shape, () => super._updateGeometry());
+			if (!mesh.updateSourceGeometry(this, this.shape)) {
+				super._updateGeometry();
+			}
 		}
 	};
 }
@@ -142,10 +153,27 @@ function soundSourceClass(Base) {
 	};
 }
 
+// Core initializes priority lights only along with darkness, so with no darkness a barrier change would never reach them.
+function effectsGroupClass(Base) {
+	return class F2eEffectsCanvasGroup extends Base {
+		initializeLightSources() {
+			super.initializeLightSources();
+			if (mode.isActive() && !this.darknessSources.size) {
+				for (const source of this.lightSources) {
+					if (source.priority > 0) {
+						source.initialize();
+					}
+				}
+			}
+		}
+	};
+}
+
 export function install() {
 	// after the system's init, so a class it set is the base
 	Hooks.once('setup', () => {
 		const canvasConfig = CONFIG.Canvas;
+		canvasConfig.groups.effects.groupClass = effectsGroupClass(canvasConfig.groups.effects.groupClass);
 		// set before the canvas is made, which waits for the crate (perception/index.js); core's stay if it failed
 		loaders.wasmReady.then(isLoaded => {
 			if (isLoaded) {

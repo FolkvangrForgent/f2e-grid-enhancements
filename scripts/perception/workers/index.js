@@ -1,7 +1,5 @@
-// Each source's lighting is a job that one of a few Web Workers, each with its own copy of the module (floors-worker.js), takes
-// as it comes free: lighting then runs off the main thread, sources side by side, and encodedLitFloors shows a source's last
-// result until its new one arrives. (Waiting on workers synchronously needs cross-origin isolation, which Foundry's server does
-// not set up.)
+// A few Web Workers, each with its own copy of the module (worker.js), take lighting and mesh jobs as they come free.
+// Results arrive asynchronously: waiting synchronously needs cross-origin isolation, which Foundry's server does not set up.
 
 import * as loaders from '../../crate/loader.js';
 import * as logs from '../../foundry/log.js';
@@ -79,7 +77,7 @@ function handOutJobs() {
 		state.busy = true;
 		// transferred to the worker, not structured-cloned
 		const input = job.encodedInput.slice();
-		worker.postMessage({id: job.id, input}, [input.buffer]);
+		worker.postMessage({id: job.id, kind: job.kind, input}, [input.buffer]);
 	}
 }
 
@@ -97,12 +95,16 @@ function onWorkerMessage(worker, {data: {id, output, error}}) {
 	handOutJobs();
 }
 
-export function litFloorsInWorkers(encodedInput) {
+export const litFloorsInWorkers = encodedInput => runInWorkers('lit', encodedInput);
+
+export const meshInWorkers = encodedInput => runInWorkers('mesh', encodedInput);
+
+function runInWorkers(kind, encodedInput) {
 	if (!workers.length) {
 		return Promise.reject(new Error('the workers are not running'));
 	}
 	return new Promise((resolve, reject) => {
-		const job = {id: nextJobId++, encodedInput, resolve, reject};
+		const job = {id: nextJobId++, kind, encodedInput, resolve, reject};
 		jobsById.set(job.id, job);
 		waitingJobs.push(job);
 		handOutJobs();

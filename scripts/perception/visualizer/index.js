@@ -4,7 +4,6 @@ import * as loaders from '../../crate/loader.js';
 import * as barrierDocuments from '../../documents/barriers.js';
 import * as documentChanges from '../../documents/document-changes.js';
 import * as workers from '../workers/index.js';
-import * as mesh from './mesh.js';
 import * as polygonHoles from './polygon-holes.js';
 import * as shapeValidity from '../shape-validity.js';
 import * as mode from '../mode.js';
@@ -37,7 +36,6 @@ export function install() {
 		// on the main thread alone if the workers cannot start
 		loaders.wasmReady.then(loaded => loaded && workers.startWorkers());
 		polygonHoles.drawMasksWithHolesAndIslands();
-		mesh.meshSourcesWithHolesAndIslands();
 		reinitializeSourcesOnBarrierChanges();
 	});
 }
