@@ -43,7 +43,7 @@ export function register(key, type, options = {}) {
 }
 
 const SETTING_SECTIONS = ['general.', 'system.f2e.'];
-const SETTING_GROUPS = ['general.visualization.', 'general.scene.', 'general.hex.', 'general.square.', 'general.gridless.'];
+const SETTING_GROUPS = ['general.visualization.', 'general.detection.', 'general.scene.', 'general.hex.', 'general.square.', 'general.gridless.'];
 
 const settingTitle = keyPrefix => game.i18n.localize(`f2e-grid-enhancements.setting.${keyPrefix}title`);
 

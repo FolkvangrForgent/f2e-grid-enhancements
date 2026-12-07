@@ -46,6 +46,43 @@
 					"sidesUnderRoof": "A roof's gable ends are part of the roof, so they follow Top"
 				}
 			}
+		},
+		"setting": {
+			"general": {
+				"title": "General",
+				"visualization": {
+					"title": "Visualization",
+					"enhanced-perception": {
+						"name": "Enhanced Perception"
+					},
+					"perception-mode": {
+						"name": "Perception Mode",
+						"2d": "2D",
+						"3d": "3D"
+					},
+					"perception-shape": {
+						"name": "Perception Shape",
+						"sphere": "Sphere",
+						"cylinder": "Cylinder"
+					},
+					"reveal-under-surfaces": {
+						"name": "Reveal Under Surfaces",
+						"hint": "Hide higher levels' art and Surface-occlusion tiles wherever a token can see into an occluding surface above it, such as a roofed room seen through its door.\nCore hides them only while the token stands under the surface."
+					}
+				},
+				"detection": {
+					"title": "Detection",
+					"raycast-detection": {
+						"name": "Raycast Detection",
+						"hint": "Decide what tokens see and hear with a 3D raycast that counts wall elevations, levels and barriers, whatever the perception settings.\nOff: core decides."
+					},
+					"detection-shape": {
+						"name": "Detection Shape",
+						"sphere": "Sphere",
+						"cylinder": "Cylinder"
+					}
+				}
+			}
 		}
 	}
 }

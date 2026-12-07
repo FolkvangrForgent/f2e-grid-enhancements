@@ -3,6 +3,7 @@ import * as loaders from './crate/loader.js';
 import * as distance from './distance.js';
 import * as patches from './foundry/patch.js';
 import * as settings from './foundry/setting.js';
+import * as perception from './perception/index.js';
 import * as raycast from './raycast.js';
 import * as region from './region/index.js';
 import * as sync from './sync.js';
@@ -13,6 +14,7 @@ patches.install();
 loaders.wasmReady.then(isLoaded => isLoaded || patches.turnOff());
 settings.install();
 sync.install();
+perception.install();
 wall.install();
 region.install();
 
