@@ -4,12 +4,14 @@ import * as patches from './foundry/patch.js';
 import * as settings from './foundry/setting.js';
 import * as raycast from './raycast.js';
 import * as sync from './sync.js';
+import * as wall from './wall.js';
 
 patches.install();
 // a crate that cannot load leaves the module off for the session
 loaders.wasmReady.then(isLoaded => isLoaded || patches.turnOff());
 settings.install();
 sync.install();
+wall.install();
 
 Hooks.once('init', () => {
 	game.modules.get(constants.MODULE_ID).api = Object.freeze({
