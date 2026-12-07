@@ -15,6 +15,22 @@
 				"absolute-elevation": "Absolute Elevation",
 				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level."
 			},
+			"region": {
+				"reshape": {
+					"title": "Reshape Shapes",
+					"apply": "Reshape",
+					"direction-grow": "Grow",
+					"pixels": "px",
+					"direction-shrink": "Shrink",
+					"shape-circle": "Circle",
+					"shape-square": "Square",
+					"shape-octagon": "Octagon",
+					"shape-diamond": "Diamond",
+					"shape-hexagon": "Hexagon",
+					"tidying-simplify": "Simplify",
+					"tidying-smooth": "Smooth"
+				}
+			},
 			"behavior": {
 				"barrier": {
 					"label": "Define Barrier",
