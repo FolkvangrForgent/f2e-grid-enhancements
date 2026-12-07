@@ -2,36 +2,6 @@ import * as levelDocuments from '../documents/levels.js';
 import * as patches from '../foundry/patch.js';
 import * as raycast from '../raycast.js';
 import * as collision from './collision.js';
-import * as mode from './mode.js';
-
-// While a token's drag preview has vision, the real token's vision is hidden so only the preview's shows: the visibility
-// group (CONFIG.Canvas.groups.visibility), subclassed from whatever the system set.
-function visibilityGroupClass(Base) {
-	return class F2eCanvasVisibility extends Base {
-		refreshVisibility() {
-			if (!mode.isOn() || !canvas.effects.visionSources) {
-				return super.refreshVisibility();
-			}
-			const hiddenRealSources = [];
-			for (const visionSource of canvas.effects.visionSources) {
-				if (visionSource.isPreview) {
-					const realVisionSource = canvas.effects.visionSources.get(visionSource.sourceId.replace(/\.preview$/, ''));
-					if (realVisionSource !== undefined && realVisionSource !== visionSource && !Object.hasOwn(realVisionSource, 'hasActiveLayer')) {
-						Object.defineProperty(realVisionSource, 'hasActiveLayer', {value: false, configurable: true});
-						hiddenRealSources.push(realVisionSource);
-					}
-				}
-			}
-			try {
-				return super.refreshVisibility();
-			} finally {
-				for (const realVisionSource of hiddenRealSources) {
-					delete realVisionSource.hasActiveLayer;
-				}
-			}
-		}
-	};
-}
 
 function detectThroughRaycast() {
 	// One raycast instead of core's LOS polygon and per-level sweeps, so wall elevations, levels, surfaces and darkness count
@@ -91,9 +61,4 @@ function detectThroughRaycast() {
 
 export function install() {
 	Hooks.once('init', detectThroughRaycast);
-	// after the system's init, so a class it set is the base
-	Hooks.once('setup', () => {
-		const visibility = CONFIG.Canvas.groups.visibility;
-		visibility.groupClass = visibilityGroupClass(visibility.groupClass);
-	});
 }

@@ -167,13 +167,52 @@ function mergeSortedByElevation(first, second) {
 function surfacesCacheOf(scene) {
 	let cache = surfacesByScene.get(scene);
 	if (!cache) {
-		surfacesByScene.set(scene, (cache = {surfaces: sceneBarrierSurfaces(scene), results: new Map()}));
+		surfacesByScene.set(scene, (cache = {surfaces: sceneBarrierSurfaces(scene), results: new Map(), derived: new Map()}));
 	}
 	return cache;
 }
 
 // Every surface the scene's barriers give core now.
 export const barrierSurfaces = scene => surfacesCacheOf(scene).surfaces;
+
+// Kept until the scene's surfaces change.
+export function cachedWithSurfaces(scene, key, compute) {
+	const {derived} = surfacesCacheOf(scene);
+	if (!derived.has(key)) {
+		derived.set(key, compute());
+	}
+	return derived.get(key);
+}
+
+// The barriers' tops and bottoms that stop sight, whether core was given them or not; a roof by its faces, as above.
+function sceneSightStoppingFaces(scene) {
+	const faces = [];
+	for (const region of scene.regions) {
+		const barriers = barrierDocuments.regionBarriers(region, scene.dimensions.distancePixels).filter(barrier => barrier.senses.sight >= CONST.EDGE_SENSE_TYPES.NORMAL);
+		if (!barriers.length) {
+			continue;
+		}
+		const roofedTop = barrierDocuments.regionRoofFaces(region);
+		const isOnBottom = barriers.some(barrier => barrier.bottom);
+		const isOnTop = barriers.some(barrier => barrier.top);
+		faces.push(...barrierDocuments.placedElevations(region, isOnBottom, isOnTop && !roofedTop).map(elevation => ({region, elevation})));
+		if (roofedTop && isOnTop) {
+			faces.push(...roofedTop.pieces.map(piece => ({region: roofFaceRegion(region, piece), elevation: piece.low})));
+		}
+	}
+	return faces.filter(face => Number.isFinite(face.elevation));
+}
+
+/**
+ * The flat faces that stop sight for the level, barriers' and core's own surfaces', lowest first.
+ * @param {Scene} scene
+ * @param {Level} level
+ * @returns {{region: RegionDocument, elevation: number}[]}
+ */
+export function sightStoppingFaces(scene, level) {
+	const faces = cachedWithSurfaces(scene, 'sight-stopping-faces', () => sceneSightStoppingFaces(scene));
+	return [...faces.filter(face => isOnLevelOrSeen(face, scene, level)), ...scene.getSurfaces({type: 'sight', level})].sort((first, second) => first.elevation - second.elevation);
+}
 
 export function install() {
 	Hooks.once('init', () => {

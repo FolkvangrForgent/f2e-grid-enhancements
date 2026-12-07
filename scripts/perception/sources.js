@@ -18,6 +18,7 @@ import * as light from './light.js';
 import * as mode from './mode.js';
 import * as shapeValidity from './shape-validity.js';
 import * as sound from './sound.js';
+import * as visibilityGroup from './visibility-group.js';
 import * as mesh from './visualizer/mesh.js';
 
 // An active darkness or priority light's range and what decides it; null for other sources.
@@ -119,6 +120,14 @@ function darknessSourceClass(Base) {
 
 function visionSourceClass(Base) {
 	return class F2eVisionSource extends SourceMixin(Base) {
+		get hasActiveLayer() {
+			return super.hasActiveLayer && !visibilityGroup.isHidden(this);
+		}
+
+		get isPreview() {
+			return super.isPreview || visibilityGroup.isLeftOut(this);
+		}
+
 		_updateGeometry() {
 			return mesh.meshingShape(this.shape, () => super._updateGeometry());
 		}

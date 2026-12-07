@@ -75,7 +75,11 @@
 					},
 					"reveal-under-surfaces": {
 						"name": "Reveal Under Surfaces",
-						"hint": "Hide higher levels' art and Surface-occlusion tiles wherever a token can see into an occluding surface above it, such as a roofed room seen through its door.\nCore hides them only while the token stands under the surface."
+						"hint": "Hide higher levels' art and Surface-occlusion tiles wherever a token can see into an occluding surface above it, such as a roofed room seen through its door.\nCore hides them only while the token stands under the surface. Explored areas keep showing what was seen there until the fog is reset."
+					},
+					"explore-surfaces-from-above": {
+						"name": "Explore Surfaces From Above",
+						"hint": "Seeing the top of an overhead surface (a rampart, a roof) from above explores that spot on the token's own level too, so what is under it can show as explored.\nOff: the top is saved only to the fog of the level it is on, and the token's level explores only its ground. Fog already saved is kept."
 					}
 				},
 				"scene": {

@@ -50,6 +50,8 @@ class RaycastPolygon extends ClockwiseSweepPolygon {
 	isCutByBarriers = false;
 	/** The edge types asked for before the cut turned walls and source edges off, for collision tests against it; or null. */
 	edgeTypesBeforeCut = null;
+	/** The elevation its lit floors were lit from, which a moving source may have left since (floors/index.js), or null. */
+	litFromElevation = null;
 
 	static create(origin, config = {}) {
 		const polygon = super.create(origin, config);
@@ -125,6 +127,7 @@ class RaycastPolygon extends ClockwiseSweepPolygon {
 		copy.islands = this.islands;
 		copy.isCutByBarriers = this.isCutByBarriers;
 		copy.edgeTypesBeforeCut = this.edgeTypesBeforeCut;
+		copy.litFromElevation = this.litFromElevation;
 		return copy;
 	}
 

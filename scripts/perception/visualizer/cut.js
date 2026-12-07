@@ -52,13 +52,14 @@ export const failedPolygons = new WeakSet();
 export function cutToLitFloors(polygon) {
 	polygon.holes = null;
 	polygon.islands = null;
+	polygon.litFromElevation = null;
 	if (polygon.points.length < 6) {
 		return;
 	}
 	const {origin, config} = polygon;
 	try {
 		const box = edgeGeometry.boundsOfFlatPaths([polygon.points], 2);
-		const encodedLit = floors.encodedLitFloors(
+		const {paths: encodedLit, elevation: litFromElevation} = floors.encodedLitFloors(
 			{
 				scene: config.level?.parent ?? canvas.scene,
 				origin,
@@ -75,6 +76,7 @@ export function cutToLitFloors(polygon) {
 			},
 			box
 		);
+		polygon.litFromElevation = litFromElevation;
 		const cutPieces = floorsCodec.piecesCutToLitFloors(polygon.points, encodedLit);
 		polygonHoles.setPieces(polygon, mainPieceFirst(cutPieces, origin));
 	} catch (error) {

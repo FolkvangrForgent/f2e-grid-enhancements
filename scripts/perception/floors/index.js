@@ -17,8 +17,8 @@ import * as workers from '../workers/index.js';
 const litAreasCacheByScene = new WeakMap();
 
 // The lit floors as the crate's encoded path list (a count, then each path's point count and coordinates), shared with the
-// cache: don't change it. With the workers up a source keeps its last result until its new one arrives. Throws when the
-// module has not loaded.
+// cache: don't change it. With the workers up a source keeps its last result until its new one arrives, so they come with the
+// elevation they were lit from ({paths, elevation}). Throws when the module has not loaded.
 export function encodedLitFloors(source, box) {
 	const {scene, origin, type, level, radius = Infinity, externalRadius = 0, useThreshold = true, priority = 0, sphereRadius = radius, pointSource} = source;
 	const index = sceneStore.getSceneIndex(scene);
@@ -45,6 +45,7 @@ export function encodedLitFloors(source, box) {
 		box.maxX,
 		box.maxY
 	].join('|');
+	const elevation = origin.elevation ?? 0;
 	const sourceKey = source.sourceId ? `${scene.id}|${type}|${source.sourceId}` : null;
 	// numbered, so a result only ever replaces an older one on screen
 	const request = ++requestCount;
@@ -58,16 +59,16 @@ export function encodedLitFloors(source, box) {
 		// an occluder's shadow swings far with each step of a source near it, so the last result would cut the wrong parts away
 		const lastShown = state && workers.areWorkersReady() && !hasOccluders(volumes, type, priority, box) && state.lastShown;
 		if (lastShown) {
-			queueWorkerJob(sourceKey, {scene, litAreas, cacheKey, encodedInput, request, pointSource});
-			return lastShown.paths;
+			queueWorkerJob(sourceKey, {scene, litAreas, cacheKey, encodedInput, elevation, request, pointSource});
+			return lastShown;
 		}
 		paths = floorsCodec.litFloors(encodedInput);
 		litAreas.paths.set(cacheKey, paths);
 	}
 	if (state) {
-		state.lastShown = {paths, request};
+		state.lastShown = {paths, elevation, request};
 	}
-	return paths;
+	return {paths, elevation};
 }
 
 let requestCount = 0;
@@ -91,7 +92,7 @@ function stateOf(sourceKey) {
 }
 const queueWorkerJob = workers.latestJobQueue({run: lightInWorkers, canRunWaiting: workers.areWorkersReady});
 
-async function lightInWorkers(sourceKey, {scene, litAreas, cacheKey, encodedInput, request, pointSource}) {
+async function lightInWorkers(sourceKey, {scene, litAreas, cacheKey, encodedInput, elevation, request, pointSource}) {
 	try {
 		const paths = await workers.litFloorsInWorkers(encodedInput);
 		// kept unless the scene's index moved on meanwhile (a wall, region or door changed): then the sources are lit again
@@ -100,7 +101,7 @@ async function lightInWorkers(sourceKey, {scene, litAreas, cacheKey, encodedInpu
 			// an older result than the one shown (the source came back to a cached position) would jump it backwards
 			const state = stateOf(sourceKey);
 			if (request > (state.lastShown?.request ?? -1)) {
-				state.lastShown = {paths, request};
+				state.lastShown = {paths, elevation, request};
 			}
 		}
 		if (statesBySource.get(sourceKey)?.latestRequest === request) {
