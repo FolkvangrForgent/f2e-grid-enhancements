@@ -8,6 +8,7 @@ import * as raycast from './raycast.js';
 import * as region from './region/index.js';
 import * as scene from './scene.js';
 import * as sync from './sync.js';
+import * as token from './token.js';
 import * as wall from './wall.js';
 
 patches.install();
@@ -19,6 +20,7 @@ perception.install();
 wall.install();
 scene.install();
 region.install();
+token.install();
 
 Hooks.once('init', () => {
 	game.modules.get(constants.MODULE_ID).api = Object.freeze({
