@@ -63,12 +63,15 @@ function isInDarknessReach(source, point) {
 	return false;
 }
 
+// Whether nothing in 3D (a roof, a barrier at another height) blocks the point from a light or darkness, its walls on.
+export const isUnblockedFromSource = (source, point) => source.data.walls === false || !isBlockedFromSource(source, point, source.constructor.sourceType);
+
 // PointLightSource#testPoint (perception/sources.js)
 export function testLightPoint(source, point) {
 	if (!source.shape || !isInLightReach(source, point)) {
 		return false;
 	}
-	return source.data.walls === false || !isBlockedFromSource(source, point, 'light');
+	return isUnblockedFromSource(source, point);
 }
 
 // PointDarknessSource#testPoint (perception/sources.js)
@@ -76,5 +79,5 @@ export function testDarknessPoint(source, point) {
 	if (!source.shape || !isInDarknessReach(source, point)) {
 		return false;
 	}
-	return source.data.walls === false || !isBlockedFromSource(source, point, 'darkness');
+	return isUnblockedFromSource(source, point);
 }

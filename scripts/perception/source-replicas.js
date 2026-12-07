@@ -2,8 +2,10 @@
 // volume reaches the viewed level gets a replica source there, with no placeable, at its own elevation, so barriers between
 // cut it in 3D.
 
+import * as constants from '../constants.js';
 import * as documentChanges from '../documents/document-changes.js';
 import * as sourceVolumes from '../documents/source-volumes.js';
+import * as gridSpaces from './grid-spaces.js';
 import * as mode from './mode.js';
 
 const replicasBySourceId = new Map();
@@ -112,7 +114,7 @@ function syncReplicas() {
 		const sourceId = replicaSourceId(document);
 		const sourceClass = sourceClassOf(document);
 		const data = sourceData(document, level);
-		const signature = JSON.stringify(data);
+		const signature = JSON.stringify([data, document.getFlag(constants.MODULE_ID, gridSpaces.FLAG) ?? false]);
 		let replica = replicasBySourceId.get(sourceId);
 		if (replica && replica instanceof sourceClass && signatureBySourceId.get(sourceId) === signature) {
 			continue;

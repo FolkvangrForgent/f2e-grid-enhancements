@@ -9,6 +9,7 @@
 import * as constants from '../constants.js';
 import * as logs from '../foundry/log.js';
 import * as edgeGeometry from '../geometry/edges.js';
+import * as gridSpaces from '../perception/grid-spaces.js';
 import * as documentChanges from './document-changes.js';
 import * as grids from './grid.js';
 import * as levelDocuments from './levels.js';
@@ -53,7 +54,7 @@ export function liveSourceOf(volume, scene) {
 
 // Null without edges or a radius. A light's priority is a hair lower, as it loses to darkness at the same priority
 // (PointLightSource#_getEdgeCreationOptions); a sound has none.
-function buildVolume({kind, document, priority, x, y, elevation, radius, walls, polygon, occluders, scene}) {
+function buildVolume({kind, document, priority, x, y, elevation, radius, walls, polygon, occluders, columns = constants.EMPTY_ARRAY, scene}) {
 	const edges = polygon?.points ? edgeGeometry.polygonToEdges(polygon.points) : null;
 	if (!edges || !(radius > 0)) {
 		return null;
@@ -78,6 +79,7 @@ function buildVolume({kind, document, priority, x, y, elevation, radius, walls, 
 		radiusZ: reach === 'unbounded' ? Infinity : radius / grids.gridUnitPixels(scene.grid),
 		edges,
 		occluders,
+		columns,
 		minX,
 		minY,
 		maxX,
@@ -147,6 +149,27 @@ const isLightDataEmitting = (config, radius, darknessLevel) => radius > 0 && con
 
 // As core makes them (AmbientLight, Token and AmbientSound #_get…SourceData) at the current darkness level. Unlike core,
 // lights and darknesses are suppressed and cut by the others' shapes with walls, not as those are cut by further sources.
+// A source by grid spaces reaches as high over each space as the grid's measure keeps its centre in range (a stack of
+// octagons for alternating diagonals): its spaces level with it, each a column ({points, halfHeight}).
+function columnsOfSpaces(scene, origin, radius) {
+	const grid = scene.grid;
+	const reach = Math.ceil(radius / grid.size) + 1;
+	const center = grid.getOffset(origin);
+	const columns = [];
+	for (let i = center.i - reach; i <= center.i + reach; i++) {
+		for (let j = center.j - reach; j <= center.j + reach; j++) {
+			const halfHeight = gridSpaces.spaceHalfHeight(scene, origin, grid.getCenterPoint({i, j}), radius);
+			if (halfHeight !== null) {
+				columns.push({points: grid.getVertices({i, j}).flatMap(vertex => [vertex.x, vertex.y]), halfHeight});
+			}
+		}
+	}
+	return columns;
+}
+
+// Whether a light's or token's light is drawn by grid spaces (grid-spaces.js), on its scene's grid.
+const isBySpaces = document => !document.parent?.grid?.isGridless && !!document.getFlag(constants.MODULE_ID, gridSpaces.FLAG);
+
 function volumesFromDocuments(scene, viewed) {
 	const darknessLevel = (viewed ? canvas.darknessLevel : scene.environment?.darknessLevel) ?? 0;
 	const distancePixels = scene.dimensions.distancePixels;
@@ -173,7 +196,8 @@ function volumesFromDocuments(scene, viewed) {
 			data.externalRadius,
 			config.negative,
 			config.angle,
-			config.priority
+			config.priority,
+			isBySpaces(document)
 		]);
 		const candidate = builtFor(document, signature, () => buildCandidate(document, kind, config, data));
 		if (candidate) {
@@ -183,10 +207,20 @@ function volumesFromDocuments(scene, viewed) {
 	const buildCandidate = (document, kind, config, data) => {
 		const backend = CONFIG.Canvas.polygonBackends[kind];
 		const origin = {x: data.x, y: data.y, elevation: data.elevation};
+		// by grid spaces, as its source is drawn (grid-spaces.js): swept farther, then its spaces kept, reaching their corners
+		const bySpaces = isBySpaces(document);
+		const radius = bySpaces ? gridSpaces.sweepRadius(data.radius, scene.grid) : data.radius;
+		const create = edgeTypes => {
+			const polygon = backend.create(origin, {...polygonConfig, edgeTypes});
+			if (bySpaces) {
+				gridSpaces.snapToGridSpaces(polygon, data.radius, origin, scene);
+			}
+			return polygon;
+		};
 		const polygonConfig = {
 			type: kind,
 			level: data.level,
-			radius: data.radius,
+			radius,
 			externalRadius: data.externalRadius,
 			angle: config.angle,
 			rotation: data.rotation,
@@ -199,11 +233,13 @@ function volumesFromDocuments(scene, viewed) {
 				document,
 				priority: config.priority,
 				...origin,
-				radius: data.radius,
+				radius,
 				walls: data.walls,
 				// no source edges: the volumes cut one another below
-				shape: backend.create(origin, {...polygonConfig, edgeTypes: {wall: data.walls, source: false}}),
-				polygon: backend.create(origin, {...polygonConfig, edgeTypes: {wall: false, source: false}})
+				shape: create({wall: data.walls, source: false}),
+				polygon: create({wall: false, source: false}),
+				// as high as the grid's measure reaches over each space, not the sphere's
+				columns: bySpaces ? columnsOfSpaces(scene, origin, data.radius) : constants.EMPTY_ARRAY
 			};
 		} catch (error) {
 			logs.warn('could not build a light source', document.uuid, error);
@@ -285,6 +321,7 @@ function volumesFromDocuments(scene, viewed) {
 				walls: candidate.walls,
 				polygon: candidate.polygon,
 				occluders: occluders.length ? occluders : constants.EMPTY_ARRAY,
+				columns: candidate.columns,
 				scene
 			});
 		});

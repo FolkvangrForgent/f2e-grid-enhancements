@@ -100,6 +100,8 @@ impl FloorScene {
 			input.extend_from_slice(&occluder.center);
 			input.extend_from_slice(&[occluder.radius_xy, occluder.radius_z]);
 			push_paths(&mut input, std::slice::from_ref(&occluder.outline));
+			let column_count = 0.0;
+			input.push(column_count);
 		}
 		input.push(self.sphere_reach);
 		input

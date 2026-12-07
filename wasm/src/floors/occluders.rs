@@ -2,7 +2,7 @@
 //! inside one is not occluded by it). A volume (its reach cut to its star-shaped outline) is split into convex polyhedra, a
 //! sector per run of rim and a wedge per cutting edge, whose shadows on a floor plane are convex polygons. Heights in pixels.
 
-use crate::geometry::{Box2, Path, Plane, clip_to_box, signed_area, with_winding};
+use crate::geometry::{Box2, Path, Plane, clip_to_box, difference, signed_area, with_winding};
 
 type Point3 = [f64; 3];
 /// Faces, each a convex loop of points.
@@ -47,6 +47,30 @@ impl Occluder {
 		}
 		let base = if is_unbounded { prism(&plan_bounds, center[2] - UNBOUNDED_HEIGHT, center[2] + UNBOUNDED_HEIGHT) } else { ellipsoid(center, radius_xy, radius_z * pixels_per_unit) };
 		let pieces = pieces(base, center, if is_unbounded { f64::INFINITY } else { radius_xy }, &points);
+		(!pieces.is_empty()).then_some(Occluder { pieces, plan_bounds })
+	}
+
+	/// A volume by grid spaces: a prism per column, its plan path standing half_height (elevation units) above and below the
+	/// center, cut to the plan outline (the volume's emission cut by other sources' edges, star-shaped about the center).
+	pub fn from_columns(center: Point3, columns: &[(f64, Vec<f64>)], outline: &[f64], pixels_per_unit: f64) -> Option<Occluder> {
+		if outline.len() < 6 {
+			return None;
+		}
+		let outline = with_winding(outline, 1.0);
+		let mut plan_bounds = Box2 { min_x: f64::INFINITY, min_y: f64::INFINITY, max_x: f64::NEG_INFINITY, max_y: f64::NEG_INFINITY };
+		let mut pieces = Vec::new();
+		for (half_height, path) in columns {
+			if path.len() < 6 || !(*half_height >= 0.0) {
+				continue;
+			}
+			let (bottom, top) = ((center[2] - half_height) * pixels_per_unit, (center[2] + half_height) * pixels_per_unit);
+			for points in convex_pieces_within(path, &outline, [center[0], center[1]]) {
+				for &[x, y] in &points {
+					plan_bounds = Box2 { min_x: plan_bounds.min_x.min(x), min_y: plan_bounds.min_y.min(y), max_x: plan_bounds.max_x.max(x), max_y: plan_bounds.max_y.max(y) };
+				}
+				pieces.push(polygon_prism(&points, bottom, top));
+			}
+		}
 		(!pieces.is_empty()).then_some(Occluder { pieces, plan_bounds })
 	}
 
@@ -319,6 +343,92 @@ fn prism(bounds: &Box2, bottom: f64, top: f64) -> Polyhedron {
 	faces
 }
 
+/// A convex path's parts within an outline star-shaped about `center` (wound positive), each convex and counter-clockwise: the
+/// whole path when the outline holds it, else its part in each triangle of the outline's fan about the center.
+fn convex_pieces_within(path: &[f64], outline: &Path, center: [f64; 2]) -> Vec<Vec<[f64; 2]>> {
+	let counter_clockwise = |points: &[f64]| {
+		let mut points: Vec<[f64; 2]> = points.as_chunks::<2>().0.to_vec();
+		if signed_area(points.as_flattened()) < 0.0 {
+			points.reverse();
+		}
+		points
+	};
+	let path = with_winding(path, 1.0);
+	let area = signed_area(&path);
+	let outside: f64 = difference(std::slice::from_ref(&path), std::slice::from_ref(outline)).iter().map(|piece| signed_area(piece).abs()).sum();
+	if outside <= area * 1e-9 {
+		return vec![counter_clockwise(&path)];
+	}
+	if outside >= area * (1.0 - 1e-9) {
+		return Vec::new();
+	}
+	let points = counter_clockwise(&path);
+	let bounds = bounds_of(&points);
+	let rim = outline.as_chunks::<2>().0;
+	let mut pieces = Vec::new();
+	for index in 0..rim.len() {
+		let triangle = [center, rim[index], rim[(index + 1) % rim.len()]];
+		let turn = (triangle[1][0] - center[0]) * (triangle[2][1] - center[1]) - (triangle[1][1] - center[1]) * (triangle[2][0] - center[0]);
+		if turn.abs() < 1e-9 {
+			continue;
+		}
+		let triangle_bounds = bounds_of(&triangle);
+		if triangle_bounds.min_x > bounds.max_x || triangle_bounds.max_x < bounds.min_x || triangle_bounds.min_y > bounds.max_y || triangle_bounds.max_y < bounds.min_y {
+			continue;
+		}
+		let mut piece = points.clone();
+		for edge in 0..3 {
+			let (from, to) = (triangle[edge], triangle[(edge + 1) % 3]);
+			piece = keep_on_side(&piece, from, to, turn.signum());
+			if piece.len() < 3 {
+				break;
+			}
+		}
+		if piece.len() >= 3 && signed_area(piece.as_flattened()).abs() > 1e-6 {
+			pieces.push(counter_clockwise(piece.as_flattened()));
+		}
+	}
+	pieces
+}
+
+fn bounds_of(points: &[[f64; 2]]) -> Box2 {
+	points.iter().fold(Box2 { min_x: f64::INFINITY, min_y: f64::INFINITY, max_x: f64::NEG_INFINITY, max_y: f64::NEG_INFINITY }, |bounds, &[x, y]| Box2 {
+		min_x: bounds.min_x.min(x),
+		min_y: bounds.min_y.min(y),
+		max_x: bounds.max_x.max(x),
+		max_y: bounds.max_y.max(y),
+	})
+}
+
+/// A convex polygon's part on the `side` (the sign of the turn) of the line from `from` to `to` (Sutherland-Hodgman).
+fn keep_on_side(points: &[[f64; 2]], from: [f64; 2], to: [f64; 2], side: f64) -> Vec<[f64; 2]> {
+	let height = |point: [f64; 2]| side * ((to[0] - from[0]) * (point[1] - from[1]) - (to[1] - from[1]) * (point[0] - from[0]));
+	let mut kept = Vec::new();
+	for index in 0..points.len() {
+		let (a, b) = (points[index], points[(index + 1) % points.len()]);
+		let (height_a, height_b) = (height(a), height(b));
+		if height_a >= 0.0 {
+			kept.push(a);
+		}
+		if (height_a < 0.0 && height_b > 0.0) || (height_a > 0.0 && height_b < 0.0) {
+			let t = height_a / (height_a - height_b);
+			kept.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+		}
+	}
+	kept
+}
+
+/// A convex counter-clockwise polygon standing from bottom to top.
+fn polygon_prism(points: &[[f64; 2]], bottom: f64, top: f64) -> Polyhedron {
+	let at = |[x, y]: [f64; 2], z: f64| [x, y, z];
+	let mut faces: Polyhedron = vec![points.iter().map(|&point| at(point, bottom)).collect(), points.iter().rev().map(|&point| at(point, top)).collect()];
+	for index in 0..points.len() {
+		let (a, b) = (points[index], points[(index + 1) % points.len()]);
+		faces.push(vec![at(a, bottom), at(b, bottom), at(b, top), at(a, top)]);
+	}
+	faces
+}
+
 /// The convex hull of points, counter-clockwise, as a flat path (monotone chain).
 fn convex_hull(mut points: Vec<[f64; 2]>) -> Path {
 	points.sort_by(|first, second| first[0].total_cmp(&second[0]).then(first[1].total_cmp(&second[1])));
@@ -365,5 +475,36 @@ mod tests {
 		assert!(!inside(&shadows, [0.0, 150.0]), "beside it");
 		// a source inside the sphere is not occluded by it
 		assert!(occluder.shadows_on([10.0, 0.0, 0.0], floor, 1.0, &within, &within).is_empty());
+	}
+
+	fn square(x: f64, y: f64, size: f64) -> Vec<f64> {
+		vec![x, y, x + size, y, x + size, y + size, x, y + size]
+	}
+
+	#[test]
+	fn a_column_is_cut_to_the_outline() {
+		// a wedge from the center over the quarter x >= 0, y >= 0
+		let wedge = with_winding(&[0.0, 0.0, 200.0, 0.0, 200.0, 200.0, 0.0, 200.0], 1.0);
+		let area = |pieces: &[Vec<[f64; 2]>]| pieces.iter().map(|piece| signed_area(piece.as_flattened())).sum::<f64>();
+		let inside = convex_pieces_within(&square(50.0, 50.0, 50.0), &wedge, [0.0, 0.0]);
+		assert_eq!(inside.len(), 1, "held whole");
+		assert!((area(&inside) - 2500.0).abs() < 1e-6);
+		assert!(convex_pieces_within(&square(-100.0, -100.0, 50.0), &wedge, [0.0, 0.0]).is_empty(), "outside it");
+		let straddling = convex_pieces_within(&square(-25.0, -25.0, 50.0), &wedge, [0.0, 0.0]);
+		assert!((area(&straddling) - 625.0).abs() < 1e-6, "its quarter in the wedge");
+		assert!(straddling.iter().all(|piece| signed_area(piece.as_flattened()) > 0.0), "counter-clockwise");
+	}
+
+	#[test]
+	fn columns_cast_no_shadow_outside_the_outline() {
+		let columns: Vec<(f64, Vec<f64>)> = [-100.0, 50.0].iter().map(|&x| (100.0, square(x, -25.0, 50.0))).collect();
+		// only the half x >= 0
+		let half = [0.0, -300.0, 300.0, -300.0, 300.0, 300.0, 0.0, 300.0];
+		let occluder = Occluder::from_columns([0.0, 0.0, 0.0], &columns, &half, 1.0).unwrap();
+		let floor = Plane { a: -50.0, b: 0.0, c: 0.0 };
+		let within = Box2 { min_x: -1000.0, min_y: -1000.0, max_x: 1000.0, max_y: 1000.0 };
+		let shadows = occluder.shadows_on([0.0, 0.0, 200.0], floor, 1.0, &within, &within);
+		assert!(inside(&shadows, [80.0, 0.0]), "under the column in the outline");
+		assert!(!inside(&shadows, [-80.0, 0.0]), "none under the column cut away");
 	}
 }
