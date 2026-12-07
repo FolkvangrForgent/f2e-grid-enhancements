@@ -46,6 +46,31 @@
 					"sidesUnderRoof": "A roof's gable ends are part of the roof, so they follow Top"
 				}
 			}
+		},
+		"setting": {
+			"general": {
+				"visualization": {
+					"title": "Perception",
+					"enhanced-perception": {
+						"name": "Enhanced Perception Mode"
+					},
+					"perception-mode": {
+						"name": "Enhanced Perception Mode",
+						"2d": "2D",
+						"3d": "3D"
+					},
+					"perception-shape": {
+						"name": "Enhanced Perception Shape",
+						"hint": "The shape of vision and detection ranges.\nSphere: elevation counts toward the distance.\nCylinder: core's, the same distance across at every height within range. Always drawn this way unless in 3D mode.",
+						"sphere": "Sphere",
+						"cylinder": "Cylinder"
+					},
+					"reveal-under-surfaces": {
+						"name": "Reveal Under Surfaces",
+						"hint": "Hide higher levels' art and Surface-occlusion tiles wherever a token can see into an occluding surface above it, such as a roofed room seen through its door.\nCore hides them only while the token stands under the surface."
+					}
+				}
+			}
 		}
 	}
 }

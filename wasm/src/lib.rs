@@ -9,7 +9,9 @@
 static ALLOCATOR: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
 
 pub mod barrier;
+pub mod exposure;
 pub mod ffi;
+pub mod floors;
 pub mod geometry;
 pub mod profile;
 pub mod raycast;

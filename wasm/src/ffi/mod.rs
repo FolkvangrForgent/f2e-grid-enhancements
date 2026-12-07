@@ -2,9 +2,12 @@
 //! JavaScript writes the input buffer (input_buffer), calls an export, and reads as many f64s from the output buffer
 //! (output_buffer) as the export returns.
 
+pub mod exposure;
+pub mod floors;
 pub mod raycast;
 pub mod scene;
 
+use crate::geometry::Path;
 use std::cell::RefCell;
 
 thread_local! {
@@ -26,6 +29,28 @@ fn write_output(write: impl FnOnce(&mut Vec<f64>)) -> usize {
 		write(&mut output);
 		output.len()
 	})
+}
+
+/// Paths as a count, then each path's point count and its coordinates.
+fn push_paths(output: &mut Vec<f64>, paths: &[Path]) {
+	output.push(paths.len() as f64);
+	for path in paths {
+		output.push((path.len() / 2) as f64);
+		output.extend_from_slice(path);
+	}
+}
+
+/// Pieces as a count, then for each piece its path count (its outline, then its holes) and each path's point count and
+/// coordinates.
+fn push_pieces(output: &mut Vec<f64>, pieces: &[Vec<Path>]) {
+	output.push(pieces.len() as f64);
+	for piece in pieces {
+		output.push(piece.len() as f64);
+		for path in piece {
+			output.push((path.len() / 2) as f64);
+			output.extend_from_slice(path);
+		}
+	}
 }
 
 /// The input buffer, grown to hold `length` f64s, for JavaScript to write into. Shared by uploads, queries and the floor
