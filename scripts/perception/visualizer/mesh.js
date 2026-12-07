@@ -12,10 +12,18 @@ function meshOptions(source, shape) {
 	const {x, y} = shape.origin;
 	const radius = shape.config.radius;
 	const offset = source._flags.renderSoftEdges ? source.constructor.EDGE_OFFSET * (canvas.scene._source.grid.size / 100) : 0;
-	const floorDrops = source.constructor.sourceType === 'light' ? (shape.floorDrops ?? null) : null;
+	const isLight = source.constructor.sourceType === 'light';
+	const floorDrops = isLight ? (shape.floorDrops ?? null) : null;
+	const gridCells = isLight && shape.gridCells?.length ? shape.gridCells : null;
 	// drops in the light's own radius, its sphere's: core caps the shape's at the scene's size
 	const dropRadius = source.radius > 0 && Number.isFinite(source.radius) ? source.radius : radius;
-	return {offset, normalize: true, x, y, radius, dropRadius, floorDrops};
+	const brightRatio = gridCells && Number.isFinite(source.ratio) ? source.ratio : NaN;
+	// the wider of core's illumination and coloration turns: smoothstep(ratio * (0.99 − 0.7a), ratio * (1.01 + 0.7a)) and
+	// smoothstep(ratio * (0.98 − 0.25a), ratio * (1.02 + 0.25a)), for attenuation a
+	// a Light by Grid Distance light ignores it (grid-spaces.js)
+	const attenuation = gridCells ? 0 : (source.data.attenuation ?? 0);
+	const brightTurn = Number.isFinite(brightRatio) ? brightRatio * Math.max(0.01 + 0.7 * attenuation, 0.02 + 0.25 * attenuation) : 0;
+	return {offset, normalize: true, x, y, radius, dropRadius, brightRatio, brightTurn, floorDrops, gridCells};
 }
 
 // Sets the source's geometry from a mesh, as core's _updateGeometry does from its mesher's.
@@ -111,15 +119,19 @@ async function meshInWorkers(source, {shape, encoded, key}) {
 	}
 }
 
-// The layout core's mesher makes (PolygonMesher, not interleaved), with each vertex's drop (aDropValue): updated in place when
-// the source has one.
-function writeGeometry(geometry, {vertices, depths, drops, indices}) {
-	const depthBuffer = geometry?.getBuffer('aDepthValue');
-	const dropBuffer = geometry?.getBuffer('aDropValue');
-	if (geometry && depthBuffer && dropBuffer) {
+// PIXI's getBuffer throws for an attribute the geometry lacks
+const bufferOf = (geometry, name) => (geometry?.attributes[name] ? geometry.getBuffer(name) : null);
+
+// Core's PolygonMesher layout plus aDropValue and aCellDistance (−1 for none), updated in place when it has one.
+function writeGeometry(geometry, {vertices, depths, drops, cellDistances, indices}) {
+	const depthBuffer = bufferOf(geometry, 'aDepthValue');
+	const dropBuffer = bufferOf(geometry, 'aDropValue');
+	const cellDistanceBuffer = bufferOf(geometry, 'aCellDistance');
+	if (geometry && depthBuffer && dropBuffer && cellDistanceBuffer) {
 		geometry.getBuffer('aVertexPosition').update(vertices);
 		depthBuffer.update(depths);
 		dropBuffer.update(drops);
+		cellDistanceBuffer.update(cellDistances);
 		geometry.getIndex().update(indices);
 		return geometry;
 	}
@@ -128,20 +140,26 @@ function writeGeometry(geometry, {vertices, depths, drops, indices}) {
 		.addAttribute('aTextureCoord', [0, 0, 0, 1, 1, 1, 1, 0], 2)
 		.addAttribute('aDepthValue', depths, 1)
 		.addAttribute('aDropValue', drops, 1)
+		.addAttribute('aCellDistance', cellDistances, 1)
 		.addIndex(indices);
 }
 
-// A geometry core's mesher made gets zero drops (the light on its own plane), which the 3D shaders read (light-shaders.js).
+// For a geometry core's mesher made, which the 3D shaders still read.
 export function addZeroDrops(geometry) {
-	const positions = geometry?.getBuffer('aVertexPosition');
+	const positions = bufferOf(geometry, 'aVertexPosition');
 	if (!positions) {
 		return;
 	}
 	const vertexCount = positions.data.length / 2;
-	const dropBuffer = geometry.getBuffer('aDropValue');
-	if (!dropBuffer) {
-		geometry.addAttribute('aDropValue', new Float32Array(vertexCount), 1);
-	} else if (dropBuffer.data.length !== vertexCount) {
-		dropBuffer.update(new Float32Array(vertexCount));
+	for (const [name, value] of [
+		['aDropValue', 0],
+		['aCellDistance', -1]
+	]) {
+		const buffer = bufferOf(geometry, name);
+		if (!buffer) {
+			geometry.addAttribute(name, new Float32Array(vertexCount).fill(value), 1);
+		} else if (buffer.data.length !== vertexCount) {
+			buffer.update(new Float32Array(vertexCount).fill(value));
+		}
 	}
 }

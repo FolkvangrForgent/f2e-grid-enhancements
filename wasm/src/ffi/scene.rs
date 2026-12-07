@@ -207,7 +207,7 @@ fn upload_tokens(scene: &mut Scene, data: &[f64]) -> bool {
 /// Source volumes, laid out as: count, then each: types mask, own type index, priority, reach (0 unbounded, 1 sphere, 2 cylinder),
 /// walls (0 / 1),
 /// centerX, centerY, centerZ, radiusXY, radiusZ, bounds minX, minY, maxX, maxY, edges, occluders (count, then each: bounds
-/// ×4, edges).
+/// ×4, edges), columns (count, then each: half height, path).
 fn upload_sources(scene: &mut Scene, data: &[f64]) -> bool {
 	let mut reader = Reader::new(data);
 	let count = reader.count();
@@ -229,7 +229,14 @@ fn upload_sources(scene: &mut Scene, data: &[f64]) -> bool {
 			let edges = reader.list();
 			let occluder_count = reader.count();
 			let occluders = (0..occluder_count).map(|_| Occluder { bounds: reader.array::<4>(), edges: reader.list() }).collect();
-			SourceVolume { types, own_type, priority, reach, walls, edge_index: edge_index(&edges), center, radius_xy, radius_z, bounds, edges, occluders }
+			let column_count = reader.count();
+			let columns = (0..column_count)
+				.filter_map(|_| {
+					let half_height = reader.value();
+					Column::new(&reader.list(), half_height)
+				})
+				.collect();
+			SourceVolume { types, own_type, priority, reach, walls, edge_index: edge_index(&edges), center, radius_xy, radius_z, bounds, edges, occluders, columns }
 		})
 		.collect();
 	scene.set_sources(sources);

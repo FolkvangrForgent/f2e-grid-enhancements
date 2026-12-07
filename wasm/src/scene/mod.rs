@@ -176,8 +176,49 @@ pub enum SourceReach {
 	Cylinder,
 }
 
+/// A grid space of a source drawn by grid spaces (perception/grid-spaces.js): its plan polygon, convex and counter-clockwise,
+/// standing as far above and below the source's center as the grid's measure reaches there.
+pub struct Column {
+	/// x, y pairs
+	pub points: Vec<[f64; 2]>,
+	/// elevation units
+	pub half_height: f64,
+	/// min_x, min_y, max_x, max_y
+	pub bounds: [f64; 4],
+}
+
+impl Column {
+	/// From a flat path either way round; None for fewer than three points.
+	pub fn new(path: &[f64], half_height: f64) -> Option<Column> {
+		let mut points: Vec<[f64; 2]> = path.as_chunks::<2>().0.to_vec();
+		if points.len() < 3 || !(half_height >= 0.0) {
+			return None;
+		}
+		if crate::geometry::signed_area(path) < 0.0 {
+			points.reverse();
+		}
+		let mut bounds = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+		for &[x, y] in &points {
+			bounds = [bounds[0].min(x), bounds[1].min(y), bounds[2].max(x), bounds[3].max(y)];
+		}
+		Some(Column { points, half_height, bounds })
+	}
+
+	/// Whether the column holds the point, relative to the source's center elevation (its outline counts).
+	pub fn holds(&self, x: f64, y: f64, elevation_above_center: f64) -> bool {
+		if elevation_above_center.abs() > self.half_height || x < self.bounds[0] || x > self.bounds[2] || y < self.bounds[1] || y > self.bounds[3] {
+			return false;
+		}
+		let count = self.points.len();
+		(0..count).all(|index| {
+			let ([ax, ay], [bx, by]) = (self.points[index], self.points[(index + 1) % count]);
+			(bx - ax) * (y - ay) - (by - ay) * (x - ax) >= -1e-9
+		})
+	}
+}
+
 /// A light, darkness or sound source's volume (documents/source-volumes.js): its reach cut to its polygon without walls, and by
-/// occluders.
+/// occluders; one drawn by grid spaces is also cut to its columns.
 pub struct SourceVolume {
 	/// the types it restricts, as a mask (none for a light without priority or a sound)
 	pub types: u8,
@@ -196,6 +237,8 @@ pub struct SourceVolume {
 	/// an index of the edges' boxes (z -1 to 1, plan rays walking it at 0), for polygons with enough edges to be worth one
 	pub edge_index: Option<Bvh>,
 	pub occluders: Vec<Occluder>,
+	/// a source drawn by grid spaces: its spaces' columns, whose union its reach is cut to (empty for any other)
+	pub columns: Vec<Column>,
 }
 
 /// Polygons with fewer edges are tested edge by edge.

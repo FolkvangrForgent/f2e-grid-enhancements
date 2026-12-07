@@ -189,6 +189,12 @@ pub fn gather(scene: &Scene, query: &GatherQuery, output: &mut Vec<f64>) {
 		let radius_z = if volume.reach == SourceReach::Unbounded { f64::INFINITY } else { volume.radius_z };
 		output.extend_from_slice(&[volume.center[0], volume.center[1], volume.center[2], volume.radius_xy, radius_z]);
 		push_paths(output, &[outline]);
+		// by grid spaces: its columns, half height and plan path each
+		output.push(volume.columns.len() as f64);
+		for column in &volume.columns {
+			output.push(column.half_height);
+			push_paths(output, &[column.points.iter().flat_map(|&[x, y]| [x, y]).collect()]);
+		}
 	}
 	output.push(sphere_reach);
 }
@@ -204,6 +210,7 @@ fn holds(volume: &SourceVolume, x: f64, y: f64, elevation: f64) -> bool {
 		}
 		SourceReach::Cylinder => (x - cx).hypot(y - cy) <= volume.radius_xy && (elevation - cz).abs() <= volume.radius_z,
 	};
+	let within_reach = within_reach && (volume.columns.is_empty() || volume.columns.iter().any(|column| column.holds(x, y, elevation - cz)));
 	within_reach && is_point_inside_edges_toward(&volume.edges, x, y, 1.0, 0.37, 1.0) && !is_cut_off(volume, x, y)
 }
 

@@ -1,25 +1,15 @@
-// The polygon backend of every restriction type (CONFIG.Canvas.polygonBackends). It is core's ClockwiseSweepPolygon, except:
-//
-// - In 3D mode a source's shape (config.source, of a drawn type, its walls on) is swept without walls or other sources' edges
-//   and then cut down to the floors it lights (visualizer/cut.js), which apply every wall and region barrier, with thresholds
-//   and attenuation, and the source volumes restricting it (darkness, priority lights) in 3D. Core's sweep is used when the
-//   mode is off, for a polygon of no source (region shape constraints, sound fields, the source volumes' own sweeps), when
-//   walls are off for the shape, and when the cut fails.
-// - What the cut leaves can have holes (shadows inside the lit area) and islands (lit areas beyond a shadow): they are kept
-//   on the polygon (polygonHoles.setPieces), copied by clone, constrained by applyConstraint, tested by contains, and drawn by
-//   masks and meshes. So are the lit floors' drops below the source (floorDrops), which a light's mesh carries so that its
-//   shaders measure distance in 3D (light-shaders.js).
-// - Collisions are tested by the raycast (collision.js), with wall elevations, levels and region barriers, whenever the
-//   WebAssembly is loaded, whatever the mode.
-//
-// Core's own direct uses of ClockwiseSweepPolygon (a token's movement origin and constrained test points) are left to it.
+// The polygon backend of every restriction type. In 3D mode a source's shape is swept without walls or source edges and then
+// cut to the floors it lights (visualizer/cut.js); core's sweep is kept for polygons of no source, walls off, or a failed cut.
+// The cut can leave holes and islands, which clone, applyConstraint and contains keep. Collisions test by the raycast,
+// whatever the mode.
 
 import * as loaders from '../crate/loader.js';
 import * as logs from '../foundry/log.js';
 import * as clippers from '../geometry/clipper.js';
+import * as collision from './collision.js';
 import * as levelDocuments from '../documents/levels.js';
 import * as walls from '../documents/wall.js';
-import * as collision from './collision.js';
+import * as gridSpaces from './grid-spaces.js';
 import * as mode from './mode.js';
 import * as sourceReplicas from './source-replicas.js';
 import * as cut from './visualizer/cut.js';
@@ -53,6 +43,9 @@ class RaycastPolygon extends ClockwiseSweepPolygon {
 	edgeTypesBeforeCut = null;
 	/** The lit floors' drops below the source, for meshing the light in 3D (crate/mesh-codec.js), or null. */
 	floorDrops = null;
+	/** A light drawn by grid spaces: its lit spaces ({distance, points}) and their offsets' keys (grid-spaces.js), or null. */
+	gridCells = null;
+	gridCellKeys = null;
 
 	static create(origin, config = {}) {
 		const polygon = super.create(origin, config);
@@ -106,6 +99,12 @@ class RaycastPolygon extends ClockwiseSweepPolygon {
 		if (this.isCutByBarriers) {
 			cut.cutToLitFloors(this);
 		}
+		if (gridSpaces.isBySpaces(this.config.source)) {
+			gridSpaces.snapToGridSpaces(this);
+		} else if (this.config.gridRange > 0) {
+			// a vision range by grid distance (vision-range.js)
+			gridSpaces.snapToGridSpaces(this, this.config.gridRange);
+		}
 	}
 
 	// core works the bounds out from the main outline; islands can lie beyond it
@@ -129,6 +128,8 @@ class RaycastPolygon extends ClockwiseSweepPolygon {
 		copy.isCutByBarriers = this.isCutByBarriers;
 		copy.edgeTypesBeforeCut = this.edgeTypesBeforeCut;
 		copy.floorDrops = this.floorDrops;
+		copy.gridCells = this.gridCells;
+		copy.gridCellKeys = this.gridCellKeys;
 		return copy;
 	}
 

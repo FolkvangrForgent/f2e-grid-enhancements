@@ -5,6 +5,7 @@ import * as logs from '../../foundry/log.js';
 import * as clippers from '../../geometry/clipper.js';
 import * as edgeGeometry from '../../geometry/edges.js';
 import * as floors from '../floors/index.js';
+import * as gridSpaces from '../grid-spaces.js';
 import * as polygonHoles from './polygon-holes.js';
 
 // The main piece comes first: the one around the origin (the source), else, when the origin is on an outline or in no piece
@@ -66,9 +67,11 @@ export function cutToLitFloors(polygon) {
 				type: config.type,
 				level: config.level,
 				radius: config.radius,
-				// a darkness sweeps with a padded radius; what it casts onto surfaces is its own. A vision range sets its own
-				// (vision-range.js); a line of sight has none
-				sphereRadius: config.sphereRadius ?? (config.type === 'sight' ? Infinity : (config.source?.radius ?? config.radius)),
+				// a darkness sweeps with a padded radius, and one by grid spaces farther; they reach their swept radius
+				// a vision range sets its own (vision-range.js); a line of sight has none
+				sphereRadius:
+					config.sphereRadius ??
+					(config.type === 'sight' ? Infinity : gridSpaces.isBySpaces(config.source) ? gridSpaces.sweepRadius(config.source.radius, canvas.grid) : (config.source?.radius ?? config.radius)),
 				externalRadius: config.externalRadius ?? 0,
 				useThreshold: config.useThreshold ?? false,
 				priority: config.priority ?? 0,

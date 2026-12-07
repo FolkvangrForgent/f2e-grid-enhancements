@@ -26,6 +26,12 @@ export function uploadSourceVolumes(scene, index) {
 			encoder.push(occluder.minX, occluder.minY, occluder.maxX, occluder.maxY);
 			encoder.list(occluder.edges);
 		}
+		const columns = volume.columns ?? [];
+		encoder.push(columns.length);
+		for (const column of columns) {
+			encoder.push(column.halfHeight);
+			encoder.list(column.points);
+		}
 	}
 	loaders.callWasm(exports => {
 		buffers.writeInput(exports, encoder.encoded());

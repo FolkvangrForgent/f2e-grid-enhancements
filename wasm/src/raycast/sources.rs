@@ -100,6 +100,96 @@ fn cylinder_crossing(query: &Query, volume: &SourceVolume) -> Option<(f64, Norma
 	(entry < exit).then_some((entry, entry_normal, exit, exit_normal))
 }
 
+/// Where the ray is inside one column: entry and exit t, each with its normal toward the side the ray comes from. The plan
+/// polygon is clipped as a convex one, side by side, and the elevation as a slab. None on a miss or a touch.
+fn column_crossing(query: &Query, column: &Column, center_z: f64) -> Option<(f64, Normal, f64, Normal)> {
+	let [origin_x, origin_y, origin_z] = query.origin;
+	let [delta_x, delta_y, delta_z] = query.delta;
+	let (mut entry, mut entry_normal, mut exit, mut exit_normal) = (f64::NEG_INFINITY, None, f64::INFINITY, None);
+	let count = column.points.len();
+	for index in 0..count {
+		let ([ax, ay], [bx, by]) = (column.points[index], column.points[(index + 1) % count]);
+		// outward, as the points run counter-clockwise
+		let (normal_x, normal_y) = (by - ay, ax - bx);
+		let length = normal_x.hypot(normal_y);
+		if length == 0.0 {
+			continue;
+		}
+		let (normal_x, normal_y) = (normal_x / length, normal_y / length);
+		let outside = normal_x * (origin_x - ax) + normal_y * (origin_y - ay);
+		let toward = normal_x * delta_x + normal_y * delta_y;
+		if toward == 0.0 {
+			if outside > 0.0 {
+				return None;
+			}
+			continue;
+		}
+		let t = -outside / toward;
+		if toward < 0.0 {
+			if t > entry {
+				(entry, entry_normal) = (t, Some([normal_x, normal_y, 0.0]));
+			}
+		} else if t < exit {
+			(exit, exit_normal) = (t, Some([-normal_x, -normal_y, 0.0]));
+		}
+	}
+	let (bottom, top) = (center_z - column.half_height, center_z + column.half_height);
+	if delta_z == 0.0 {
+		if origin_z < bottom || origin_z > top {
+			return None;
+		}
+	} else {
+		let (bottom_t, top_t) = ((bottom - origin_z) / delta_z, (top - origin_z) / delta_z);
+		// going down, in through the top (facing up, toward the origin) and out through the bottom (facing up, back inside)
+		let up = if delta_z < 0.0 { 1.0 } else { -1.0 };
+		let (cap_entry, cap_exit) = (bottom_t.min(top_t), bottom_t.max(top_t));
+		if cap_entry > entry {
+			(entry, entry_normal) = (cap_entry, Some([0.0, 0.0, up]));
+		}
+		if cap_exit < exit {
+			(exit, exit_normal) = (cap_exit, Some([0.0, 0.0, up]));
+		}
+	}
+	(entry < exit).then_some((entry, entry_normal, exit, exit_normal))
+}
+
+/// Neighbouring columns share sides: a ray leaving one where it enters the next stays inside.
+const COLUMN_JOIN: f64 = 1e-9;
+
+/// Where the ray is inside the union of the columns within [from_t, to_t], in order: (from, normal, to, normal) each.
+fn column_union(query: &Query, volume: &SourceVolume, from_t: f64, to_t: f64) -> Vec<(f64, Normal, f64, Normal)> {
+	let mut crossings: Vec<(f64, Normal, f64, Normal)> =
+		volume.columns.iter().filter_map(|column| column_crossing(query, column, volume.center[2])).filter(|&(entry, _, exit, _)| exit > from_t && entry < to_t).collect();
+	crossings.sort_by(|first, second| first.0.total_cmp(&second.0));
+	let mut union: Vec<(f64, Normal, f64, Normal)> = Vec::new();
+	for crossing in crossings {
+		match union.last_mut() {
+			Some(last) if crossing.0 <= last.2 + COLUMN_JOIN => {
+				if crossing.2 > last.2 {
+					(last.2, last.3) = (crossing.2, crossing.3);
+				}
+			}
+			_ => union.push(crossing),
+		}
+	}
+	union
+}
+
+/// The stretches cut to the columns' union; a column's side, top or bottom is a boundary where it cuts one.
+fn cut_to_columns(stretches: Vec<InsideStretch>, union: &[(f64, Normal, f64, Normal)]) -> Vec<InsideStretch> {
+	let mut cut = Vec::new();
+	for stretch in &stretches {
+		for &(entry, entry_normal, exit, exit_normal) in union {
+			let (from, from_boundary) = if entry > stretch.from { (entry, Boundary::Surface(entry_normal)) } else { (stretch.from, stretch.from_boundary) };
+			let (to, to_boundary) = if exit < stretch.to { (exit, Boundary::Surface(exit_normal)) } else { (stretch.to, stretch.to_boundary) };
+			if from < to {
+				cut.push(InsideStretch { from, to, from_boundary, to_boundary });
+			}
+		}
+	}
+	cut
+}
+
 struct InsideStretch {
 	from: f64,
 	to: f64,
@@ -176,6 +266,10 @@ impl SourceQuery<'_, '_> {
 		}
 		if let Some(from) = inside_from {
 			stretches.push(InsideStretch { from, to: to_t, from_boundary, to_boundary: if to_t == reach_exit_t { Boundary::Surface(reach_exit_normal) } else { Boundary::RangeEnd } });
+		}
+		// by grid spaces: only within its columns, each as high as the grid's measure reaches there
+		if !volume.columns.is_empty() && !stretches.is_empty() {
+			stretches = cut_to_columns(stretches, &column_union(query, volume, from_t, to_t));
 		}
 		if stretches.is_empty() {
 			return;

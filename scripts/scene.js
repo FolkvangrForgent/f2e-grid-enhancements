@@ -9,6 +9,8 @@ export function install() {
 
 	Hooks.once('init', patchDisplayAndInputMethods);
 	Hooks.on('renderSceneConfig', (sheet, element) => addLevelsTabCheckbox(sheet, element, 'absolute-elevation'));
+	// after core's Token Vision
+	Hooks.on('renderSceneConfig', (sheet, element) => addTabCheckbox(sheet, element, 'visibility', 'vision-grid-distance', tab => tab.querySelector('[name="tokenVision"]')?.closest('.form-group')));
 	Hooks.on('updateScene', redrawOnAbsoluteElevationToggle);
 
 	Hooks.on('renderSceneConfig', addAutoChangeLevelOption);
@@ -18,7 +20,13 @@ export function install() {
 // A checkbox for a scene flag at the top of the scene config's Levels tab, which is drawn again whenever the levels change.
 // Null when the tab is not there or already has it.
 function addLevelsTabCheckbox(sheet, element, flag) {
-	const tab = element.querySelector('.tab[data-tab="levels"]');
+	return addTabCheckbox(sheet, element, 'levels', flag, tab => tab.querySelector('fieldset'));
+}
+
+// A checkbox for a scene flag in the scene config's tab, after what `anchorOf` finds in it (nothing: at the top). Null when the
+// tab is not there or already has it.
+function addTabCheckbox(sheet, element, tabId, flag, anchorOf) {
+	const tab = element.querySelector(`.tab[data-tab="${tabId}"]`);
 	const name = `flags.f2e-grid-enhancements.${flag}`;
 	if (!tab || tab.querySelector(`[name="${name}"]`)) {
 		return null;
@@ -28,7 +36,12 @@ function addLevelsTabCheckbox(sheet, element, flag) {
 		hint: `f2e-grid-enhancements.general.scene.${flag}-hint`
 	});
 	const group = field.toFormGroup({localize: true}, {name, value: !!sheet.document.getFlag(constants.MODULE_ID, flag)});
-	tab.querySelector('fieldset')?.after(group);
+	const anchor = anchorOf(tab);
+	if (anchor) {
+		anchor.after(group);
+	} else {
+		tab.prepend(group);
+	}
 	return group;
 }
 

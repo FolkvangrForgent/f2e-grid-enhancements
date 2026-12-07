@@ -57,7 +57,8 @@ pub struct Floor {
 // - flat floor count, then each: height, the paths of its regions' areas (united here)
 // - roof face count, then each: a, b, c, document, lit (0 / 1), convex solid (0 / 1), paths
 // - occluder count, then each: center x, y, elevation, radius in plan (pixels), radius on the vertical (elevation units,
-//   infinite when unbounded), its outline as paths (one)
+//   infinite when unbounded), its outline as paths (one), then its grid-space columns (count, then each: half height in
+//   elevation units, its plan path as paths (one)), none for a volume not by grid spaces
 // - sphere reach (pixels): a light's or darkness's radius, which it casts onto surfaces within in 3D; infinite for the rest
 //
 // Paths are a count, then each path's point count and its coordinates.

@@ -14,9 +14,11 @@
 //   doors: a door's state alone
 //   tokens: a token's place, size, shape or level
 //   shapes: what a source's shape with walls depends on beyond its own data: walls (doors too), levels, the scene
-//   sources: lights, sounds, a token's light or what places it, actors' effects (a burrowing token's light, on any scene), and
+//   sources: lights, sounds, a token's light (its Light by Grid Distance flag too) or what places it, actors' effects (a burrowing token's light, on any scene), and
 //     every shapes change; also bumped (bump) when core initializes a source on the viewed scene
 
+import * as constants from '../constants.js';
+import * as gridSpaces from '../perception/grid-spaces.js';
 import * as barrierDocuments from './barriers.js';
 import * as levelDocuments from './levels.js';
 
@@ -64,6 +66,12 @@ function classify(documentName, event, document, changes) {
 
 const changesAny = (change, fields) => change.event !== 'update' || Object.keys(change.changes).some(key => fields.has(key));
 
+// The Light by Grid Distance flag (grid-spaces.js) is no source data in core, but changes the light's shape and volume.
+const changesGridDistanceFlag = change => {
+	const flags = change.changes?.flags?.[constants.MODULE_ID];
+	return !!flags && (gridSpaces.FLAG in flags || `-=${gridSpaces.FLAG}` in flags);
+};
+
 function scopesOf(change) {
 	const {documentName, isDoorStateOnly, regionsTurnedOnOrOff} = change;
 	const scopes = new Set();
@@ -91,7 +99,7 @@ function scopesOf(change) {
 			if (changesAny(change, TOKEN_FIELDS_OF_GEOMETRY)) {
 				scopes.add('tokens');
 			}
-			if (changesAny(change, TOKEN_FIELDS_OF_SOURCES)) {
+			if (changesAny(change, TOKEN_FIELDS_OF_SOURCES) || changesGridDistanceFlag(change)) {
 				scopes.add('sources');
 			}
 			break;

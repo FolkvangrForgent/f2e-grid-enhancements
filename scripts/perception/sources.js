@@ -1,21 +1,11 @@
-// The light, darkness, vision and sound source classes (CONFIG.Canvas.*SourceClass), subclassed from whatever the system set,
-// so that in 3D mode:
-//
-// - No light or darkness source makes edges (requiresEdges): the source volumes (documents/source-volumes.js) cut the others
-//   in 3D instead, so core's edges, and the re-initialization of every source core asks for whenever a source with edges
-//   changes (AmbientLight#initializeLightSource, Token#initializeLightSource), are not needed. A darkness or priority light
-//   whose reach changes has the sources around it made again instead (cuttingReach).
-// - Points are tested by the raycast (testPoint), with wall elevations, levels and region barriers, whenever the WebAssembly is
-//   loaded.
-// - A source made again with nothing changed that its shape depends on keeps its shape (_couldShapesChange,
-//   shape-validity.js), so core's requests to initialize every source cost little.
-// - A sound source's shape is a plain circle (sound.js).
-// - A light's bright and dim radii, falloff and animation measure distance in 3D, to the floor it lights (light-shaders.js).
-// - Shapes, with their holes and islands, are meshed in the crate (visualizer/mesh.js) rather than by core's PolygonMesher,
-//   whenever the WebAssembly is loaded.
+// The source classes (CONFIG.Canvas.*SourceClass), subclassed from the system's. In 3D mode lights and darknesses make no
+// edges (their volumes cut the others in 3D, and a cutting source's change of reach remakes the sources around it), and shapes
+// are kept while nothing they depend on changed (shape-validity.js). Points test by the raycast, shapes mesh in the crate,
+// lights measure distance in 3D (light-shaders.js) or by grid spaces (grid-spaces.js), and a sound's shape is a circle.
 
 import * as loaders from '../crate/loader.js';
 import * as sync from '../sync.js';
+import * as gridSpaces from './grid-spaces.js';
 import * as light from './light.js';
 import * as lightShaders from './light-shaders.js';
 import * as mode from './mode.js';
@@ -100,10 +90,18 @@ function lightSourceClass(Base) {
 		}
 
 		testPoint(point) {
-			return mode.isRaycastDetection() ? light.testLightPoint(this, point) : super.testPoint(point);
+			return gridSpaces.testGridPoint(this, point) ?? (mode.isRaycastDetection() ? light.testLightPoint(this, point) : super.testPoint(point));
 		}
 
-		// every layer's shader measures its distance in 3D, by the drops its mesh carries (zero where none are known)
+		// swept farther, then its spaces kept by grid distance
+		_getPolygonConfiguration() {
+			const config = super._getPolygonConfiguration();
+			if (gridSpaces.isBySpaces(this)) {
+				config.radius = gridSpaces.sweepRadius(config.radius, canvas.grid);
+			}
+			return config;
+		}
+
 		_configureShaders() {
 			const shaders = super._configureShaders();
 			for (const layer in shaders) {
@@ -128,7 +126,25 @@ function darknessSourceClass(Base) {
 		}
 
 		testPoint(point) {
-			return mode.isRaycastDetection() ? light.testDarknessPoint(this, point) : super.testPoint(point);
+			return gridSpaces.testGridPoint(this, point) ?? (mode.isRaycastDetection() ? light.testDarknessPoint(this, point) : super.testPoint(point));
+		}
+
+		// by grid spaces: swept farther instead of padded, then its spaces kept by grid distance (raycast-polygon.js)
+		_getPolygonConfiguration() {
+			const config = super._getPolygonConfiguration();
+			if (gridSpaces.isBySpaces(this) && config.radius > 0) {
+				config.radius = gridSpaces.sweepRadius(this.radius, canvas.grid);
+			}
+			return config;
+		}
+
+		// core cuts a padded shape back to a circle of the radius; by spaces the spaces are the shape, drawn and tested alike
+		_createShapes() {
+			super._createShapes();
+			if (gridSpaces.isBySpaces(this) && this._visualShape) {
+				this.shape = this._visualShape;
+				this._visualShape = null;
+			}
 		}
 
 		_updateGeometry() {
@@ -206,4 +222,5 @@ export function install() {
 			}
 		});
 	});
+	gridSpaces.install(shapeValidity.markSourceChanged, shapeValidity.markChanged);
 }

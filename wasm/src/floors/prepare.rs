@@ -83,7 +83,14 @@ pub fn prepare(data: &[f64]) -> Prepared {
 			let center = [reader.value(), reader.value(), reader.value()];
 			let (radius_xy, radius_z) = (reader.value(), reader.value());
 			let outline = reader.paths().into_iter().next().unwrap_or_default();
-			Occluder::new(center, radius_xy, radius_z, &outline, pixels_per_unit)
+			let column_count = reader.count();
+			let columns: Vec<(f64, Vec<f64>)> = (0..column_count)
+				.map(|_| {
+					let half_height = reader.value();
+					(half_height, reader.paths().into_iter().next().unwrap_or_default())
+				})
+				.collect();
+			if columns.is_empty() { Occluder::new(center, radius_xy, radius_z, &outline, pixels_per_unit) } else { Occluder::from_columns(center, &columns, &outline, pixels_per_unit) }
 		})
 		.collect();
 	let sphere_reach = reader.value();

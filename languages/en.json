@@ -16,7 +16,9 @@
 				"auto-change-level": "Auto Change Level",
 				"auto-change-level-hint": "Move a token to the level its elevation is in when it stops moving.\nNeeds levels with no gaps or overlaps.",
 				"absolute-elevation": "Absolute Elevation",
-				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level."
+				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level.",
+				"vision-grid-distance": "Vision by Grid Distance",
+				"vision-grid-distance-hint": "Measure vision ranges by the grid's distance rule, elevation included, and see by grid spaces: a space is seen when its centre is in range, cut by walls.\nNeeds 3D Perception Mode. No effect on gridless scenes."
 			},
 			"region": {
 				"reshape": {
@@ -95,6 +97,10 @@
 				"exposure": {
 					"label": "Define Exposure"
 				}
+			},
+			"light": {
+				"light-grid-distance": "Light by Grid Distance",
+				"light-grid-distance-hint": "Measure the light's radius by the grid's distance rule, elevation included, and light (or darken) by grid spaces: a space is lit when its centre is in range, cut by walls, and is as bright as its centre. Snaps to grid intersections, or to centres for a dim radius of a half grid distance (such as 7.5 ft).\nIts attenuation and animation are ignored, on gridless scenes too, where the radius stays a circle."
 			}
 		},
 		"setting": {
