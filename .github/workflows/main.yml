@@ -1,59 +1,25 @@
-name: Create Module Files For GitHub Release
-
-env:
-  project_url: "https://github.com/${{github.repository}}"
-  latest_manifest_url: "https://github.com/${{github.repository}}/releases/latest/download/module.json"
-  release_module_url: "https://github.com/${{github.repository}}/releases/download/${{github.event.release.tag_name}}/module.zip"
+name: Release
 
 on:
   release:
     types: [published]
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
-      - name: Extract Version From Tag
-        id: get_version
-        uses: battila7/get-version-action@v2
-
-      - name: Modify Module Manifest With Release-Specific Values
-        id: sub_manifest_link_version
-        uses: cschleiden/replace-tokens@v1
-        with:
-          files: 'module.json'
-        env:
-          VERSION: ${{steps.get_version.outputs.version-without-v}}
-          URL: ${{ env.project_url }}
-          MANIFEST: ${{ env.latest_manifest_url }}
-          DOWNLOAD: ${{ env.release_module_url }}
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-
-      - name: Make Copendium Packs
-        run: npm ci &&npm run build:packs
-
-      - name: Create Module Archive
-        run: zip -r ./module.zip module.json scripts/ languages/ packs/
-
-      - name: Update Release With Files
-        id: create_version_release
-        uses: ncipollo/release-action@v1
-        with:
-          allowUpdates: true
-          name: ${{ github.event.release.name }}
-          draft: ${{ github.event.release.unpublished }}
-          prerelease: ${{ github.event.release.prerelease }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          artifacts: './module.json, ./module.zip'
-          tag: ${{ github.event.release.tag_name }}
-          body: ${{ github.event.release.body }}
+      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+      - run: npm ci && npm run build
+      - run: cd build && zip -r ../module.zip .
+      - run: gh release upload "$RELEASE_TAG" build/module.json module.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

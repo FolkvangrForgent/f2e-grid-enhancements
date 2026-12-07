@@ -1,0 +1,42 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["eslint", "unicorn", "oxc"],
+	"categories": {
+		"correctness": "error"
+	},
+	"env": {
+		"browser": true,
+		"es2024": true
+	},
+	"globals": {
+		"foundry": "readonly",
+		"canvas": "readonly",
+		"game": "readonly",
+		"CONFIG": "readonly",
+		"CONST": "readonly",
+		"Hooks": "readonly",
+		"PIXI": "readonly",
+		"ClipperLib": "readonly",
+		"libWrapper": "readonly",
+		"ui": "readonly",
+		"Scene": "readonly",
+		"fromUuid": "readonly"
+	},
+	"rules": {
+		"no-undef": "error",
+		"no-unused-vars": ["error", {"args": "none"}],
+		"curly": ["error", "all"],
+		"no-else-return": ["error", {"allowElseIf": false}],
+		"no-lonely-if": "error",
+		"no-negated-condition": "error",
+		"unicorn/no-lonely-if": "error",
+		"unicorn/no-new-array": "off"
+	},
+	"overrides": [
+		{
+			"files": ["node_scripts/**"],
+			"env": {"node": true}
+		}
+	],
+	"ignorePatterns": ["build/**", "wasm/**"]
+}

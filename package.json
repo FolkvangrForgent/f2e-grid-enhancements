@@ -1,8 +1,13 @@
 {
-	"devDependencies": {
-		"@foundryvtt/foundryvtt-cli": "^3.0.5"
-	},
 	"scripts": {
-		"build:packs": "node node_scripts/build-packs.mjs"
+		"build": "node node_scripts/build.mjs",
+		"clean": "node node_scripts/clean.mjs",
+		"lint": "oxlint --fix && oxfmt 'scripts/**/*.js' 'node_scripts/**/*.mjs' '**/*.json' && cargo fmt --manifest-path wasm/Cargo.toml && cargo clippy --manifest-path wasm/Cargo.toml --all-targets",
+		"link": "node node_scripts/link.mjs"
+	},
+	"devDependencies": {
+		"@foundryvtt/foundryvtt-cli": "^3.0.5",
+		"oxfmt": "^0.81.0",
+		"oxlint": "^1.96.0"
 	}
 }
