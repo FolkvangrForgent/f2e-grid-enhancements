@@ -4,6 +4,7 @@ import * as sheet from './barrier/sheet.js';
 import * as barrierType from './barrier/type.js';
 import * as cones from './cone.js';
 import * as convert from './convert.js';
+import * as gridPointTool from './grid-point-tool.js';
 import * as surfaceFeatures from './surface-features.js';
 
 export function install() {
@@ -14,4 +15,5 @@ export function install() {
 	surfaceFeatures.install();
 	convert.install();
 	sheet.install();
+	gridPointTool.install();
 }
