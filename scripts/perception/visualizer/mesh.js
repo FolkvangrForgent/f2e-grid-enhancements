@@ -1,126 +1,121 @@
-// Meshing a source shape with holes and islands, as core's PolygonMesher meshes a plain outline.
+// Meshing a source's shape, with its holes and islands, in the crate (wasm/src/mesh.rs) as core's PolygonMesher meshes a
+// plain outline: inset in passes for the soft edge, the depth running from the outline inwards, holes softened too.
 
-import * as patches from '../../foundry/patch.js';
-import * as clippers from '../../geometry/clipper.js';
-import * as polygonHoles from './polygon-holes.js';
+import * as caches from '../../cache.js';
+import * as meshCodec from '../../crate/mesh-codec.js';
+import * as logs from '../../foundry/log.js';
+import * as workers from '../workers/index.js';
+import * as shapeValidity from '../shape-validity.js';
 
-// The mesher only receives the contour, so the shape is handed over while a source's _updateGeometry runs
-// (perception/sources.js).
-let shapeBeingMeshed = null;
-export function meshingShape(shape, updateGeometry) {
-	if (shapeBeingMeshed || (!shape?.holes?.length && !shape?.islands?.length)) {
-		return updateGeometry();
+// The geometry for a shape, as the source's _updateGeometry needs it: offset for its soft edge, normalized to its radius.
+function meshOptions(source, shape) {
+	const {x, y} = shape.origin;
+	const radius = shape.config.radius;
+	const offset = source._flags.renderSoftEdges ? source.constructor.EDGE_OFFSET * (canvas.scene._source.grid.size / 100) : 0;
+	return {offset, normalize: true, x, y, radius};
+}
+
+// Sets the source's geometry from a mesh, as core's _updateGeometry does from its mesher's.
+function setSourceGeometry(source, shape, mesh) {
+	const {x, y, radius} = meshOptions(source, shape);
+	source._geometry = writeGeometry(source._geometry, mesh);
+	const bounds = new PIXI.Rectangle(0, 0, 0, 0);
+	const shapeBounds = shape instanceof foundry.canvas.geometry.PointSourcePolygon ? shape.bounds : shape.getBounds();
+	bounds.x = (shapeBounds.x - x) / radius;
+	bounds.y = (shapeBounds.y - y) / radius;
+	bounds.width = shapeBounds.width / radius;
+	bounds.height = shapeBounds.height / radius;
+	if (source._geometry.bounds) {
+		source._geometry.bounds.copyFrom(bounds);
+	} else {
+		source._geometry.bounds = bounds;
 	}
-	shapeBeingMeshed = shape;
+}
+
+// a worker's round trip is not worth it for fewer
+const MAX_POINTS_MESHED_AT_ONCE = 256;
+
+// by the encoded input, so a source made again with the same shape (a colour change) shows its mesh at once
+const meshByInput = caches.leastRecentlyUsed(128);
+
+// Two 32-bit FNV-1a hashes of the input's bytes, with its length.
+function inputKey(encoded) {
+	const bytes = new Uint8Array(encoded.buffer, encoded.byteOffset, encoded.byteLength);
+	let first = 0x811c9dc5;
+	let second = 0x01000193;
+	for (let index = 0; index < bytes.length; index++) {
+		first = Math.imul(first ^ bytes[index], 0x01000193);
+		second = Math.imul(second ^ bytes[index], 0x811c9dc5);
+	}
+	return `${encoded.length}:${first >>> 0}:${second >>> 0}`;
+}
+
+const pointCount = shape =>
+	[shape, ...(shape.islands ?? [])].reduce((count, piece) => count + piece.points.length / 2 + (piece.holes ?? []).reduce((holes, hole) => holes + hole.points.length / 2, 0), 0);
+const drawnShapeOf = source => source._visualShape ?? source.shape;
+
+// False leaves it to core's mesher. A source's first mesh of a large shape is made in the workers, showing the shape without
+// its soft edge until it arrives; a source that has a mesh is meshed at once, so its edge never flickers to that stand-in.
+export function updateSourceGeometry(source, shape) {
+	if (!shape?.points || !(shape.config?.radius > 0)) {
+		return false;
+	}
+	const options = meshOptions(source, shape);
+	let mesh;
 	try {
-		return updateGeometry();
-	} finally {
-		shapeBeingMeshed = null;
+		const encoded = meshCodec.encodeMeshInput(shape, options);
+		const key = inputKey(encoded);
+		mesh = meshByInput.get(key);
+		if (!mesh && !source._geometry && options.offset && workers.areWorkersReady() && pointCount(shape) > MAX_POINTS_MESHED_AT_ONCE) {
+			queueWorkerMesh(source, {shape, encoded, key});
+			mesh = meshCodec.meshShape(shape, {...options, offset: 0});
+		} else if (!mesh) {
+			mesh = meshCodec.meshEncoded(encoded);
+			if (mesh) {
+				meshByInput.set(key, mesh);
+			}
+		}
+	} catch (error) {
+		logs.warn('could not mesh a source; using core', error);
+		return false;
+	}
+	if (!mesh) {
+		return false;
+	}
+	setSourceGeometry(source, shape, mesh);
+	return true;
+}
+
+const queueWorkerMesh = workers.latestJobQueue({
+	run: meshInWorkers,
+	// only for the shape it still shows
+	canRunWaiting: (source, task) => drawnShapeOf(source) === task.shape && workers.areWorkersReady(),
+	jobsByKey: new WeakMap()
+});
+
+async function meshInWorkers(source, {shape, encoded, key}) {
+	try {
+		const mesh = meshCodec.decodeMesh(await workers.meshInWorkers(encoded));
+		if (mesh) {
+			meshByInput.set(key, mesh);
+			// only for the shape it still shows
+			if (drawnShapeOf(source) === shape) {
+				shapeValidity.markGeometryChanged(source);
+			}
+		}
+	} catch (error) {
+		logs.warn('a worker could not mesh a source', error);
 	}
 }
 
-export function meshSourcesWithHolesAndIslands() {
-	patches.add('foundry.canvas.geometry.PolygonMesher.prototype.triangulate', (wrapped, mesher, geometry) => {
-		// the interleaved layout is another attribute format, not built here
-		if (!shapeBeingMeshed || mesher.options.interleaved) {
-			return wrapped(geometry);
-		}
-		return triangulateWithHoles(mesher, geometry, shapeBeingMeshed) ?? wrapped(geometry);
-	});
-}
-
-// As PolygonMesher does, the outline is offset
-// inwards in passes of at most 3px, the depth running from depthOuter on the outline to depthInner inside (the soft edge); every
-// pass offsets the whole shape, so holes get a soft edge too, and each face (a band between two passes, or the inside) is
-// triangulated with its holes. Null when it cannot be built (core's then meshes the plain outline).
-const MAX_PIXELS_PER_PASS = 3;
-const MAX_16_BIT_INDEX = 65535;
-// ClipperLib's fast range (its loRange, 47,453,132), with room for the offset's miters: past it every operation runs on its
-// BigInteger arithmetic, many times slower. Core's mesher scales by 1e9, which puts any scene there.
-const CLIPPER_FAST_RANGE = 4.5e7;
-function triangulateWithHoles(mesher, geometry, shape) {
-	const {x: centerX, y: centerY, radius, normalize, offset, depthOuter, depthInner, miterLimit} = mesher.options;
-	const farthest = polygonHoles.shapePaths(shape, 1).reduce((most, path) => path.reduce((pathMost, value) => Math.max(pathMost, Math.abs(value)), most), 0);
-	const scale = Math.min(mesher.options.scale, Math.floor(CLIPPER_FAST_RANGE / (farthest + Math.abs(offset) * (miterLimit || 2) + 1)));
-	const passCount = Math.ceil(Math.abs(offset) / MAX_PIXELS_PER_PASS);
-	// outlines and islands with the main outline's orientation, holes the other: ClipperOffset reads "inwards" from them
-	const outlineWinding = Math.sign(clippers.signedArea(shape.points)) || 1;
-	const pathsByPass = [polygonHoles.shapePaths(shape, outlineWinding).map(path => clippers.toClipperPath(path, scale))];
-	const offsetPerPass = passCount ? Math.round((offset * scale) / passCount) : 0;
-	for (let pass = 1; pass <= passCount; pass++) {
-		const offsetter = new ClipperLib.ClipperOffset(miterLimit);
-		offsetter.AddPaths(pathsByPass[pass - 1], ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
-		const offsetPaths = new ClipperLib.Paths();
-		offsetter.Execute(offsetPaths, offsetPerPass);
-		if (!offsetPaths.length) {
-			break;
-		}
-		pathsByPass.push(offsetPaths);
-	}
-	const passDepth = pass => (pass === 0 ? (offset === 0 ? 1 : depthOuter) : depthOuter + (depthInner - depthOuter) * (pass / passCount));
-	const vertexKey = point => `${point.X},${point.Y}`;
-	const depthByVertex = pathsByPass.map((paths, pass) => {
-		const depths = new Map();
-		for (const path of paths) {
-			for (const point of path) {
-				depths.set(vertexKey(point), passDepth(pass));
-			}
-		}
-		return depths;
-	});
-	const vertices = [];
-	const depths = [];
-	const indices = [];
-	const addFace = (pass, ring, holeRings) => {
-		const earcutData = [];
-		const holeStarts = [];
-		const addRing = path => {
-			for (const point of path) {
-				const key = vertexKey(point);
-				earcutData.push(point.X, point.Y, depthByVertex[pass].get(key) ?? depthByVertex[pass + 1]?.get(key) ?? passDepth(pass));
-			}
-		};
-		addRing(ring);
-		for (const holeRing of holeRings) {
-			holeStarts.push(earcutData.length / 3);
-			addRing(holeRing);
-		}
-		const firstVertex = depths.length;
-		for (let index = 0; index < earcutData.length; index += 3) {
-			const pixelX = earcutData[index] / scale;
-			const pixelY = earcutData[index + 1] / scale;
-			vertices.push(normalize ? (pixelX - centerX) / radius : pixelX, normalize ? (pixelY - centerY) / radius : pixelY);
-			depths.push(earcutData[index + 2]);
-		}
-		for (const vertex of PIXI.utils.earcut(earcutData, holeStarts.length ? holeStarts : null, 3)) {
-			indices.push(firstVertex + vertex);
-		}
-	};
-	for (let pass = 0; pass < pathsByPass.length; pass++) {
-		const innerPaths = pathsByPass[pass + 1];
-		const clipper = new ClipperLib.Clipper();
-		// holes touching their outline become notches: earcut cannot triangulate touching holes
-		clipper.StrictlySimple = true;
-		clipper.AddPaths(pathsByPass[pass], ClipperLib.PolyType.ptSubject, true);
-		if (innerPaths) {
-			clipper.AddPaths(innerPaths, ClipperLib.PolyType.ptClip, true);
-		}
-		const tree = new ClipperLib.PolyTree();
-		const fill = ClipperLib.PolyFillType.pftEvenOdd;
-		clipper.Execute(innerPaths ? ClipperLib.ClipType.ctDifference : ClipperLib.ClipType.ctUnion, tree, fill, fill);
-		for (const {contour, holes} of clippers.outlinesWithTheirHoles(tree.Childs())) {
-			addFace(pass, contour, holes);
-		}
-	}
-	// core's index buffer is 16-bit
-	if (!indices.length || depths.length > MAX_16_BIT_INDEX) {
-		return null;
-	}
-	if (geometry) {
-		geometry.getBuffer('aVertexPosition').update(new Float32Array(vertices));
-		geometry.getIndex().update(new Uint16Array(indices));
-		geometry.getBuffer('aDepthValue').update(new Float32Array(depths));
+// The layout core's mesher makes (PolygonMesher, not interleaved): updated in place when the source has one.
+function writeGeometry(geometry, {vertices, depths, indices}) {
+	const depthBuffer = geometry?.getBuffer('aDepthValue');
+	if (geometry && depthBuffer) {
+		geometry.getBuffer('aVertexPosition').update(vertices);
+		depthBuffer.update(depths);
+		geometry.getIndex().update(indices);
 		return geometry;
 	}
-	return new PIXI.Geometry().addAttribute('aVertexPosition', vertices, 2).addAttribute('aTextureCoord', [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute('aDepthValue', depths, 1).addIndex(indices);
+	return new PIXI.Geometry().addAttribute('aVertexPosition', vertices, 2).addAttribute('aTextureCoord', [0, 0, 0, 1, 1, 1, 1, 0], 2).addAttribute('aDepthValue', depths, 1).addIndex(indices);
 }

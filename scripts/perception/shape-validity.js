@@ -3,18 +3,8 @@
 // darkness or priority light changing within its bounds, when its floor lighting arrives, or with everything (mode switched,
 // level changed). Its geometry alone changes when its mesh arrives.
 //
-// - with the source's own data (core's changes), which the source sees itself;
-// - with a barrier changing within its reach: a barrier outside its shape's bounds can neither cut it nor, taken away, open it
-//   up (a barrier that limited it lies on its edge), so only the sources whose shapes reach where the barrier is or was are
-//   made again, a vision source by its line of sight;
-// - with a darkness or priority light changing within its reach, since their volumes cut it (documents/source-volumes.js);
-// - when its floor lighting arrives from the workers (floors/index.js);
-// - with everything else (the mode switched, a level changed), for every source.
-//
-// Each change is numbered and kept with where it happened; a source remembers the number it was last made at, and is made
-// again when a later change reaches it. Changes are passed to core as its perception flags, so they are applied, with
-// whatever else core asks for, on the next frame: by then the hooks have told the scene store of the change
-// (documents/document-changes.js).
+// Changes are numbered and kept with where they happened; a source is made again when a change after its last one reaches
+// it. They reach core as perception flags, applied on the next frame, after the hooks have updated the scene store.
 
 import * as mode from './mode.js';
 
@@ -32,6 +22,7 @@ let everythingChangedAt = 0;
 const changes = [];
 const madeAtBySource = new WeakMap();
 const sourcesToMakeAgain = new WeakSet();
+const geometriesToMakeAgain = new WeakSet();
 
 const senseOf = source => SENSE_BY_SOURCE_TYPE[source.constructor.sourceType];
 
@@ -74,7 +65,16 @@ export function markSourceChanged(source) {
 	requestInitialization({[senseOf(source)]: true});
 }
 
-// Called once a source's shape is made.
+export function markGeometryChanged(source) {
+	geometriesToMakeAgain.add(source);
+	requestInitialization({[senseOf(source)]: true});
+}
+
+// Whether the source's geometry is to be made again, which this answers once.
+export function takeGeometryChange(source) {
+	return geometriesToMakeAgain.delete(source);
+}
+
 export function recordShapeMade(source) {
 	madeAtBySource.set(source, changeCount);
 	sourcesToMakeAgain.delete(source);

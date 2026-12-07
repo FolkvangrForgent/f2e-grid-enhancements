@@ -4,6 +4,7 @@
 
 pub mod exposure;
 pub mod floors;
+pub mod mesh;
 pub mod raycast;
 pub mod scene;
 
