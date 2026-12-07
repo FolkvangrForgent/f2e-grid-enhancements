@@ -58,12 +58,15 @@ Barriers are read by the module's raycast (`raycastBarriers` in the [API](API.md
 The `Enhanced Perception` setting and its `Perception Mode` (`2D` or `3D`) choose how vision, lighting, darkness and the sound field on the Sounds layer are drawn; with `Enhanced Perception` off, core draws them. Alongside them:
 
 - `Raycast Detection` (on by default): whether a token is detected, a point is lit and a sound is heard is decided by the raycast, so wall elevations, levels and barriers count all along the ray. Off, core's tests decide
+- `Detection Shape`: `Sphere` (the default) measures detection ranges in 3D; `Cylinder` is core's, in plan and within the range up or down
+- `Perception Shape`, in `3D` mode: the drawn vision range's shape, `Sphere` (the default) or `Cylinder` (core's flat circle, at any height); otherwise always `Cylinder`
 
 In `3D` mode, they are drawn from barriers in 3D instead of core's flat wall sweep, using the walls of the source's level and the levels it sees. Core's sweep still applies the scene's bounds, the radius, the vision angle and other sources' edges.
 
 - Every top/bottom barrier is a floor (a roof's faces sloped): at each point the floor shown is the highest one at or below the source, else the lowest bottom of the source's level and the levels it sees. Levels are not floors themselves: an upper floor needs a region with a bottom barrier (or a core `Define Surface`) where it is solid, and elsewhere a source sees down to the levels below, their walls casting shadows there
 - Floors come from the source's level and its `Visible Levels` at any height ([Levels](#levels)); a floor on any other level is neither lit nor hides what is beneath it
 - A floor is lit where a ray from the source reaches it; barriers between them cast shadows on it (shadows inside the lit area are holes, lit areas past a shadow are islands)
+- A vision range (sight and light perception) drawn as a sphere sees a floor below the token less far across; the line of sight has no range, so lit areas show at any distance
 - The floor lighting is compiled to WebAssembly from Rust (`wasm/`) and runs in a few Web Workers, off the main thread: while a source moves, it keeps its last shape until the new one is ready, a frame or two later. The canvas waits for the WebAssembly before it is made. If it cannot load, the module turns itself off for the session and says so, leaving everything to core; if it fails later, the module asks for a reload
 
 With `Enhanced Perception` off or in `2D` mode, core's flat sweep draws them, and barriers are handed to core as far as it can show them. `2D` sweeps only the walls (by their elevation, else their level's) and barrier sides at the source's elevation, from its level and its `Visible Levels`, so a low wall does not cut the view of a source above it and a wall on a level it sees does:

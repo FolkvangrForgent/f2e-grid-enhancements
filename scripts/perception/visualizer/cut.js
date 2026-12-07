@@ -52,6 +52,7 @@ export const failedPolygons = new WeakSet();
 export function cutToLitFloors(polygon) {
 	polygon.holes = null;
 	polygon.islands = null;
+	polygon.floorDrops = null;
 	if (polygon.points.length < 6) {
 		return;
 	}
@@ -65,18 +66,21 @@ export function cutToLitFloors(polygon) {
 				type: config.type,
 				level: config.level,
 				radius: config.radius,
-				// a darkness sweeps with a padded radius; what it casts onto surfaces is its own
-				sphereRadius: config.source?.radius ?? config.radius,
+				// a darkness sweeps with a padded radius; what it casts onto surfaces is its own. A vision range sets its own
+				// (vision-range.js); a line of sight has none
+				sphereRadius: config.sphereRadius ?? (config.type === 'sight' ? Infinity : (config.source?.radius ?? config.radius)),
 				externalRadius: config.externalRadius ?? 0,
 				useThreshold: config.useThreshold ?? false,
 				priority: config.priority ?? 0,
-				sourceId: config.source?.sourceId,
+				// a source's range polygons are queued apart from its line of sight (vision-range.js)
+				sourceId: config.source?.sourceId && (config.rangeRole ? `${config.source.sourceId}.${config.rangeRole}-range` : config.source.sourceId),
 				pointSource: config.source
 			},
 			box
 		);
 		const cutPieces = floorsCodec.piecesCutToLitFloors(polygon.points, encodedLit);
 		polygonHoles.setPieces(polygon, mainPieceFirst(cutPieces, origin));
+		polygon.floorDrops = floorsCodec.floorDropsOf(encodedLit);
 	} catch (error) {
 		failedPolygons.add(polygon);
 		logs.error("could not draw a source from barriers; using core's sweep", error);

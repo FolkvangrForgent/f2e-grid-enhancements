@@ -11,6 +11,7 @@ import * as sourceClasses from './sources.js';
 import * as surfaceMemory from './surface-memory.js';
 import * as surfaceReveal from './surface-reveal.js';
 import * as vision from './vision.js';
+import * as visionRange from './vision-range.js';
 import * as visualizer from './visualizer/index.js';
 
 export function install() {
@@ -23,6 +24,7 @@ export function install() {
 	sourceReplicas.install();
 	sound.install();
 	vision.install();
+	visionRange.install();
 	visualizer.install();
 	surfaceReveal.install();
 	surfaceMemory.install();

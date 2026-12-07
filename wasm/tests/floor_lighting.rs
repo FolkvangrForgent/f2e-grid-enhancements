@@ -1,7 +1,7 @@
 //! Golden tests of the floor lighting: small scenes written as the floor input (the layout the floor lighting documents and
 //! gather writes), lit, and the lit area and path count checked against the geometry worked out by hand.
 
-use f2e_grid::floors::lit_floors_from;
+use f2e_grid::floors::lit_floors_with_drops;
 
 type Path = Vec<f64>;
 
@@ -106,7 +106,7 @@ impl FloorScene {
 	}
 
 	fn lit(&self) -> Vec<Path> {
-		lit_floors_from(&self.encode())
+		lit_floors_with_drops(&self.encode()).0
 	}
 }
 

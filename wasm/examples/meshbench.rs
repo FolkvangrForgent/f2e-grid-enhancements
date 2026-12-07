@@ -6,11 +6,11 @@ fn main() {
 	let values: Vec<f64> = text.split_whitespace().map(|v| v.parse().unwrap()).collect();
 	let (x, y, radius) = (values[0], values[1], values[2]);
 	let pieces = vec![vec![values[3..].to_vec()]];
-	let options = MeshOptions { offset: -8.0, depth_outer: 0.0, depth_inner: 1.0, normalize: true, x, y, radius };
+	let options = MeshOptions { offset: -8.0, depth_outer: 0.0, depth_inner: 1.0, normalize: true, x, y, radius, drop_radius: radius };
 	let started = std::time::Instant::now();
 	let mut vertices = 0;
 	for _ in 0..100 {
-		vertices = mesh_shape(&pieces, &options).unwrap().depths.len();
+		vertices = mesh_shape(&pieces, &options, &[]).unwrap().depths.len();
 	}
 	println!("{:.3} ms per mesh, {vertices} vertices", started.elapsed().as_secs_f64() * 10.0);
 	#[cfg(feature = "profile")]

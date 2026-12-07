@@ -10,27 +10,42 @@ use crate::profile::timed;
 /// The grid the united lit area is snapped to: a quarter of a pixel (see light's final union).
 pub const SNAP_SCALE: f64 = 4.0;
 
-/// A source's lighting: every floor lit where it is shown, and the base floor everywhere no other floor is, united.
-pub fn light(prepared: &Prepared) -> Vec<Path> {
+/// A floor's lit part and how far below the source it lies there: `drop` (pixels) is drop[0] + drop[1] x + drop[2] y.
+pub struct FloorLit {
+	pub drop: [f64; 3],
+	pub paths: Vec<Path>,
+}
+
+/// A source's lighting: every floor lit where it is shown, and the base floor everywhere no other floor is, united; with each
+/// floor's own lit part (grown a hair, so neighbours overlap), for drawing its light by its distance in 3D.
+pub fn light(prepared: &Prepared) -> (Vec<Path>, Vec<FloorLit>) {
 	let Prepared { scene, floors, base_elevation, all_claimed } = prepared;
-	let mut lit = Vec::new();
+	let mut floors_lit = Vec::new();
+	let mut add = |plane: Plane, lit: Vec<Path>| {
+		if !lit.is_empty() {
+			let drop = [(scene.sz - plane.a) * scene.pixels_per_unit, -plane.b * scene.pixels_per_unit, -plane.c * scene.pixels_per_unit];
+			floors_lit.push(FloorLit { drop, paths: lit });
+		}
+	};
 	for (floor_index, floor) in floors.iter().enumerate() {
 		if !floor.is_lit {
 			continue;
 		}
 		let shown = timed("floors: shown", || shown_part(floors, floor_index));
 		if !shown.is_empty() {
-			lit.extend(timed("lit_on (whole)", || lit_on(scene, floor.plane, &shown, floor.own_solid)));
+			add(floor.plane, timed("lit_on (whole)", || lit_on(scene, floor.plane, &shown, floor.own_solid)));
 		}
 	}
 	let box_path = path_from_box(&scene.bounds);
 	let base_shown = if all_claimed.is_empty() { vec![box_path] } else { difference(&[box_path], all_claimed) };
 	if !base_shown.is_empty() {
-		lit.extend(timed("base floor", || lit_on(scene, Plane { a: *base_elevation, b: 0.0, c: 0.0 }, &base_shown, -1.0)));
+		let base = Plane { a: *base_elevation, b: 0.0, c: 0.0 };
+		add(base, timed("base floor", || lit_on(scene, base, &base_shown, -1.0)));
 	}
 	// Every point snapped to a quarter of a pixel, so neighbouring floors' lit parts (worked out apart, their shared edges nearly
 	// but not quite the same, each grown a hair) join without a hairline between them.
-	timed("final union", || union_snapped(&lit, SNAP_SCALE))
+	let lit: Vec<Path> = floors_lit.iter().flat_map(|floor| floor.paths.iter().cloned()).collect();
+	(timed("final union", || union_snapped(&lit, SNAP_SCALE)), floors_lit)
 }
 
 /// Where a floor is shown: where no other floor overlapping it is higher (the part of the other on its side of where their

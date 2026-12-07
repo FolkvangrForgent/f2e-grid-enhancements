@@ -33,6 +33,6 @@ fn report(name: &str, lit: &[Path]) {
 
 fn main() {
 	let bytes = std::fs::read(std::env::args().nth(1).expect("an input file")).unwrap();
-	let input: Vec<f64> = bytes.chunks_exact(8).map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap())).collect();
-	report("lit floors", &f2e_grid::floors::lit_floors_from(&input));
+	let input: Vec<f64> = bytes.as_chunks::<8>().0.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect();
+	report("lit floors", &f2e_grid::floors::lit_floors_with_drops(&input).0);
 }
