@@ -6,6 +6,9 @@
 	"url": "#{URL}#",
 	"manifest": "#{MANIFEST}#",
 	"download": "#{DOWNLOAD}#",
+	"bugs": "#{URL}#/issues",
+	"readme": "#{README}#",
+	"changelog": "#{CHANGELOG}#",
 	"compatibility": {
 		"minimum": "14.360",
 		"verified": "14.370",
