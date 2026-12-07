@@ -6,6 +6,7 @@ import * as settings from './foundry/setting.js';
 import * as perception from './perception/index.js';
 import * as raycast from './raycast.js';
 import * as region from './region/index.js';
+import * as scene from './scene.js';
 import * as sync from './sync.js';
 import * as wall from './wall.js';
 
@@ -16,6 +17,7 @@ settings.install();
 sync.install();
 perception.install();
 wall.install();
+scene.install();
 region.install();
 
 Hooks.once('init', () => {
