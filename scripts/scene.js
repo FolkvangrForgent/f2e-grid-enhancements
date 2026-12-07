@@ -1,8 +1,31 @@
+import * as constants from './constants.js';
+import * as patches from './foundry/patch.js';
 import * as settings from './foundry/setting.js';
 
 export function install() {
 	Hooks.once('init', registerNewSceneSettings);
 	Hooks.on('preCreateScene', applySceneDefaults);
+
+	Hooks.once('init', patchDisplayAndInputMethods);
+	Hooks.on('renderSceneConfig', (sheet, element) => addLevelsTabCheckbox(sheet, element, 'absolute-elevation'));
+	Hooks.on('updateScene', redrawOnAbsoluteElevationToggle);
+}
+
+// A checkbox for a scene flag at the top of the scene config's Levels tab, which is drawn again whenever the levels change.
+// Null when the tab is not there or already has it.
+function addLevelsTabCheckbox(sheet, element, flag) {
+	const tab = element.querySelector('.tab[data-tab="levels"]');
+	const name = `flags.f2e-grid-enhancements.${flag}`;
+	if (!tab || tab.querySelector(`[name="${name}"]`)) {
+		return null;
+	}
+	const field = new foundry.data.fields.BooleanField({
+		label: `f2e-grid-enhancements.general.scene.${flag}`,
+		hint: `f2e-grid-enhancements.general.scene.${flag}-hint`
+	});
+	const group = field.toFormGroup({localize: true}, {name, value: !!sheet.document.getFlag(constants.MODULE_ID, flag)});
+	tab.querySelector('fieldset')?.after(group);
+	return group;
 }
 
 // New scene defaults
@@ -92,5 +115,49 @@ function applySceneDefaults(scene, data, options, userId) {
 	}
 	if (!foundry.utils.isEmpty(updates)) {
 		scene.updateSource(updates);
+	}
+}
+
+// Absolute Elevations
+// Core shows and takes elevations relative to the viewed level's base (its bottom). On a scene with the Absolute Elevations
+// option, those display and input methods see a base of 0, so elevations read as stored. Each reads the base synchronously,
+// before any await, so the base is back before anything else runs. Placement defaults and pasting keep core's relative behavior.
+
+const DISPLAY_AND_INPUT_METHODS = [
+	'foundry.applications.hud.BasePlaceableHUD.prototype._prepareContext',
+	'foundry.applications.hud.BasePlaceableHUD.prototype._onSubmitElevation',
+	'foundry.applications.hud.TokenHUD.prototype._onSubmitElevation',
+	'foundry.canvas.placeables.Token.prototype._getTooltipText',
+	'foundry.canvas.placeables.AmbientLight.prototype._getTooltipText',
+	'foundry.canvas.placeables.AmbientSound.prototype._getTooltipText',
+	'foundry.canvas.placeables.Note.prototype._refreshElevation',
+	'foundry.canvas.placeables.tokens.TokenRuler.prototype._getWaypointLabelContext'
+];
+
+function patchDisplayAndInputMethods() {
+	for (const method of DISPLAY_AND_INPUT_METHODS) {
+		patches.add(method, (wrapped, self, ...args) => withLevelBaseAtZero(() => wrapped(...args)));
+	}
+}
+
+function withLevelBaseAtZero(runWrapped) {
+	const elevation = canvas?.level?.elevation;
+	if (!elevation || elevation.base === 0 || !canvas.scene?.getFlag(constants.MODULE_ID, 'absolute-elevation')) {
+		return runWrapped();
+	}
+	const relativeBase = elevation.base;
+	elevation.base = 0;
+	try {
+		return runWrapped();
+	} finally {
+		elevation.base = relativeBase;
+	}
+}
+
+// Tooltips, labels and HUDs are drawn again with the new base.
+function redrawOnAbsoluteElevationToggle(scene, changes) {
+	const isToggled = foundry.utils.hasProperty(changes, 'flags.f2e-grid-enhancements.absolute-elevation');
+	if (isToggled && canvas?.ready && scene === canvas.scene) {
+		canvas.draw();
 	}
 }

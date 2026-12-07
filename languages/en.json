@@ -9,6 +9,10 @@
 			"wall": {
 				"elevation": "Wall Elevation"
 			},
+			"scene": {
+				"absolute-elevation": "Absolute Elevation",
+				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level."
+			},
 			"behavior": {
 				"barrier": {
 					"label": "Define Barrier",
