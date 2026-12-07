@@ -3,6 +3,7 @@ import * as loaders from './crate/loader.js';
 import * as patches from './foundry/patch.js';
 import * as settings from './foundry/setting.js';
 import * as raycast from './raycast.js';
+import * as region from './region/index.js';
 import * as sync from './sync.js';
 import * as wall from './wall.js';
 
@@ -12,6 +13,7 @@ loaders.wasmReady.then(isLoaded => isLoaded || patches.turnOff());
 settings.install();
 sync.install();
 wall.install();
+region.install();
 
 Hooks.once('init', () => {
 	game.modules.get(constants.MODULE_ID).api = Object.freeze({

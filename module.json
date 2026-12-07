@@ -32,6 +32,11 @@
 		]
 	},
 	"esmodules": ["scripts/main.js"],
+	"documentTypes": {
+		"RegionBehavior": {
+			"barrier": {}
+		}
+	},
 	"languages": [
 		{
 			"lang": "en",
