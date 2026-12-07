@@ -34,7 +34,10 @@
 	"esmodules": ["scripts/main.js"],
 	"documentTypes": {
 		"RegionBehavior": {
-			"barrier": {}
+			"barrier": {},
+			"occlusion": {},
+			"exposure": {},
+			"culling": {}
 		}
 	},
 	"languages": [

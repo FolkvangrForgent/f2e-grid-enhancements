@@ -13,7 +13,6 @@
 				"barrier": {
 					"label": "Define Barrier",
 					"hint": "Barriers at the Region's bottom, top or sides with options for restriction types and directions.",
-					"surface": "Surface",
 					"directions": {
 						"both": "Both ways",
 						"in": "Only going into the Region",
@@ -44,6 +43,15 @@
 					"roofRange": "Eaves {eaves} · Ridge {ridge}",
 					"roofTaken": "Roof set by “{behavior}”, earlier on this region; this one's roof is left out.",
 					"sidesUnderRoof": "A roof's gable ends are part of the roof, so they follow Top"
+				},
+				"occlusion": {
+					"label": "Define Occlusion"
+				},
+				"culling": {
+					"label": "Define Culling"
+				},
+				"exposure": {
+					"label": "Define Exposure"
 				}
 			}
 		},
@@ -80,6 +88,45 @@
 						"name": "Detection Shape",
 						"sphere": "Sphere",
 						"cylinder": "Cylinder"
+					}
+				},
+				"scene": {
+					"convert": {
+						"scope": "Convert",
+						"viewed": "This scene",
+						"all": "Every scene",
+						"create": "Create",
+						"convert": "Convert",
+						"irreversible": "This cannot be undone: what is converted is deleted, and converting back may not give the same result. Back up the world first.",
+						"heights": "Wall heights as levels",
+						"done": "Converted {count}.",
+						"skipped-title": "Left as they are",
+						"skipped": "These have no exact equivalent and were left as they are:",
+						"reason": {
+							"off": "needs {types}, which is not chosen",
+							"placement": "neither top, bottom nor sides",
+							"roof": "placed on a roof (a Define Surface is flat)",
+							"direction": "blocks one way only at its top or bottom",
+							"threshold": "has thresholds at its top or bottom",
+							"sense": "a restriction other than None or Normal at its top or bottom",
+							"surfaces-off": "has a top or bottom, and Define Surface is not chosen",
+							"walls-off": "blocks at the sides, and Walls is not chosen",
+							"disabled-sides": "is turned off and blocks at the sides (a wall cannot be turned off)",
+							"no-levels": "its region is on no level",
+							"region-height": "its sides cover only part of a level's height",
+							"wall-height": "its height covers only part of a level's height",
+							"wall-no-level": "its height covers none of its levels"
+						}
+					},
+					"convert-to-module": {
+						"name": "Convert to Module",
+						"label": "Convert to Module",
+						"explain": "Core's Define Surface behaviors become this module's, of the types chosen: Define Barrier for what each restricts (at its placement, without sides), and Define Occlusion, Define Exposure and Define Culling, with the same placement and on or off as it was. Each converted surface is deleted; one that needs a type not chosen is left as it is and listed. The surfaces then also count on the levels that see the region's levels, and blocking follows the perception settings."
+					},
+					"convert-from-module": {
+						"name": "Convert from Module",
+						"label": "Convert from Module",
+						"explain": "This module's behaviors become core's where core does exactly the same, as chosen: tops and bottoms of Define Barrier, Define Occlusion, Define Exposure and Define Culling become Define Surface behaviors (one per placement and on or off on each region), barrier sides become walls on the region's levels, and walls' own heights become the levels they cover whole. Converted behaviors are deleted; the rest are left as they are and listed."
 					}
 				}
 			}

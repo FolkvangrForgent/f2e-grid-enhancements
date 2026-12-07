@@ -1,9 +1,15 @@
+import * as coreHandoff from './barrier/core-handoff.js';
 import * as roofPlan from './barrier/roof-plan.js';
 import * as sheet from './barrier/sheet.js';
 import * as barrierType from './barrier/type.js';
+import * as convert from './convert.js';
+import * as surfaceFeatures from './surface-features.js';
 
 export function install() {
+	coreHandoff.install();
 	roofPlan.install();
 	barrierType.install();
+	surfaceFeatures.install();
+	convert.install();
 	sheet.install();
 }
