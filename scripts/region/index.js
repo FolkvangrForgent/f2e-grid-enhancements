@@ -6,6 +6,7 @@ import * as cones from './cone.js';
 import * as convert from './convert.js';
 import * as flatten from './flatten.js';
 import * as gridPointTool from './grid-point-tool.js';
+import * as levelImages from './level.js';
 import * as surfaceFeatures from './surface-features.js';
 import * as tile from './tile.js';
 
@@ -20,4 +21,5 @@ export function install() {
 	gridPointTool.install();
 	flatten.install();
 	tile.install();
+	levelImages.install();
 }
