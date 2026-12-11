@@ -2,6 +2,8 @@ import * as patches from '../../foundry/patch.js';
 import * as settings from '../../foundry/setting.js';
 import * as cones from '../../region/cone.js';
 import * as auras from './auras.js';
+import * as coverChoice from './cover-choice.js';
+import * as cover from './cover.js';
 import * as regions from './regions.js';
 import * as tokens from './tokens.js';
 
@@ -14,6 +16,9 @@ const REGION_LAYER = 'CONFIG.Canvas.layers.regions.layerClass.prototype';
 export function install() {
 	registerSettings();
 	tokens.install();
+	// [ hex & square & gridless ] Cover by the rules as written, on hover and in attack rolls
+	cover.install();
+	coverChoice.install();
 	// [ hex & square & gridless ] Token size enforcement, before core records the change as movement
 	patches.add(`${TOKEN_DOCUMENT}._preUpdate`, tokens.enforceTokenSize);
 	// [ hex & square & gridless ] Dimension enforcement
@@ -120,6 +125,7 @@ function redoCoverageWhenBarrierEdgesChange() {
 }
 
 function registerSettings() {
+	cover.register();
 	settings.register(
 		'system.f2e.aura.defeated-disable',
 		new foundry.data.fields.BooleanField({
