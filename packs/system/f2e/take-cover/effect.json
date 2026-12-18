@@ -1,0 +1,88 @@
+{
+	"_id": "Tc7nQ2vLx9KdRm4E",
+	"_key": "!items!Tc7nQ2vLx9KdRm4E",
+	"name": "Effect: Take Cover",
+	"type": "effect",
+	"img": "systems/<system>/icons/conditions-2/status_acup.webp",
+	"system": {
+		"_migration": {
+			"version": 0.959
+		},
+		"slug": "effect-take-cover",
+		"description": {
+			"value": "<p>@Localize[PF2E.Actions.TakeCover.Description]</p>"
+		},
+		"duration": {
+			"expiry": null,
+			"sustained": false,
+			"unit": "unlimited",
+			"value": -1
+		},
+		"rules": [
+			{
+				"key": "FlatModifier",
+				"selector": "ac",
+				"type": "circumstance",
+				"value": 2,
+				"label": "Take Cover",
+				"predicate": [
+					{
+						"not": "self:condition:prone"
+					}
+				]
+			},
+			{
+				"key": "FlatModifier",
+				"selector": "ac",
+				"type": "circumstance",
+				"value": 4,
+				"label": "Take Cover",
+				"predicate": ["self:condition:prone", "item:ranged"]
+			},
+			{
+				"key": "FlatModifier",
+				"selector": "reflex",
+				"type": "circumstance",
+				"value": 2,
+				"label": "Take Cover",
+				"predicate": [
+					"area-effect",
+					{
+						"not": "self:condition:prone"
+					}
+				]
+			},
+			{
+				"key": "FlatModifier",
+				"selector": "stealth",
+				"type": "circumstance",
+				"value": 2,
+				"label": "Take Cover",
+				"predicate": [
+					{
+						"or": ["action:hide", "action:sneak", "avoid-detection"]
+					},
+					{
+						"not": "self:condition:prone"
+					}
+				]
+			},
+			{
+				"key": "FlatModifier",
+				"selector": "initiative",
+				"type": "circumstance",
+				"value": 2,
+				"label": "Take Cover",
+				"predicate": [
+					"action:avoid-notice",
+					{
+						"not": "self:condition:prone"
+					}
+				]
+			}
+		],
+		"tokenIcon": {
+			"show": true
+		}
+	}
+}

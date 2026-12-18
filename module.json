@@ -69,6 +69,35 @@
 				"ASSISTANT": "OWNER"
 			},
 			"system": "sf2e"
+		},
+		{
+			"name": "take-cover-pf2e",
+			"label": "Take Cover",
+			"path": "packs/system/f2e/take-cover-pf2e",
+			"type": "Item",
+			"ownership": {
+				"PLAYER": "OBSERVER",
+				"ASSISTANT": "OWNER"
+			},
+			"system": "pf2e"
+		},
+		{
+			"name": "take-cover-sf2e",
+			"label": "Take Cover",
+			"path": "packs/system/f2e/take-cover-sf2e",
+			"type": "Item",
+			"ownership": {
+				"PLAYER": "OBSERVER",
+				"ASSISTANT": "OWNER"
+			},
+			"system": "sf2e"
+		}
+	],
+	"packFolders": [
+		{
+			"name": "Grid Enhancements",
+			"sorting": "a",
+			"packs": ["off-guard-toggle-pf2e", "off-guard-toggle-sf2e", "take-cover-pf2e", "take-cover-sf2e"]
 		}
 	]
 }

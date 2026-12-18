@@ -1,23 +1,31 @@
 // Target Cover in the window of an attack roll: the cover worked out for the target (cover.js), which the one rolling can change
 // for that roll. The system works out the degree of success after the window closes, from the DC in the roll's context, so a
 // change is made there: the automatic cover's bonus in the target's AC is swapped for the one chosen, under the system's own
-// stacking rules. Take Cover's effect is the target's own and stays.
+// stacking rules. An effect of the target's own (Take Cover, the system's Cover) stays.
 //
 // Full cover (no line of effect) is a miss, whatever is rolled, as an AC of infinity would be: an adjustment of the degree of
 // success, as a message saves Infinity as null, which a reroll would take for an AC of 0.
+//
+// Checks cover helps the one rolling (cover-checks.js: Reflex saves against areas, Hide and Sneak) have the same choice, as
+// Cover: its bonus is a modifier of the check.
 //
 // The cover worked out and the one chosen are kept in the roll's context, which the system saves with the message and its
 // rerolls; the message shows the cover when it was changed, and when it is full, as that decides the roll.
 
 import * as constants from '../../constants.js';
 import * as patches from '../../foundry/patch.js';
+import * as coverChecks from './cover-checks.js';
 import * as cover from './cover.js';
+import * as relations from './relations.js';
+import * as rollTokens from './roll-tokens.js';
 
 const CHOICES = ['none', 'lesser', 'standard', 'greater', 'full'];
+const CHECK_CHOICES = ['none', 'standard', 'greater'];
 const MODIFIER_SLUG = 'f2e-automatic-cover';
 const ATTACK_TYPES = ['attack-roll', 'spell-attack-roll'];
 const ARMOR_CLASS_SLUGS = ['ac', 'armor'];
 
+const titleOf = state => game.i18n.localize(`f2e-grid-enhancements.general.cover.${state.isOwnCover ? 'title' : 'target'}`);
 const choiceLabel = choice => (choice in cover.BONUS_BY_LEVEL ? cover.systemLevelLabel(choice) : game.i18n.localize(`f2e-grid-enhancements.general.cover.choice.${choice}`));
 const signedBonus = choice => (choice === 'full' ? '+∞' : `+${cover.BONUS_BY_LEVEL[choice] ?? 0}`);
 
@@ -38,7 +46,7 @@ function calculatedChoice(context) {
 		return null;
 	}
 	// the same token the cover in the AC was worked out from
-	const attacker = cover.attackerToken(origin.token?.actor ?? origin.actor);
+	const attacker = rollTokens.attackerToken(origin.token?.actor ?? origin.actor);
 	return attacker ? choiceOf(cover.coverBetween(attacker, target.token)) : null;
 }
 
@@ -81,25 +89,63 @@ function setFullCover(context, isFull) {
 	context.dosAdjustments = adjustments;
 }
 
-function choose(context, choice) {
+// Stacks as the system stacks modifiers, so Take Cover's bonus is not added to it.
+function setCheckBonus(check, choice) {
+	check.delete(MODIFIER_SLUG);
+	if (choice in cover.BONUS_BY_LEVEL) {
+		check.push(new game.pf2e.Modifier({slug: MODIFIER_SLUG, label: cover.levelLabel(choice), modifier: cover.BONUS_BY_LEVEL[choice], type: 'circumstance'}));
+	}
+}
+
+function choose({context, check}, choice) {
 	const state = context[constants.MODULE_ID];
 	if (choice === state.cover) {
 		return;
 	}
-	replaceCoverBonus(context, choice);
-	replaceCoverOptions(context.options, state.cover, choice);
-	setFullCover(context, choice === 'full');
+	if (state.isOwnCover) {
+		setCheckBonus(check, choice);
+	} else {
+		replaceCoverBonus(context, choice);
+		replaceCoverOptions(context.options, state.cover, choice);
+		setFullCover(context, choice === 'full');
+	}
 	state.cover = choice;
+}
+
+// How the target of an attack is set to be seen by the attacker (relations.js), for the flat check it needs.
+function targetVisibility(context) {
+	const {origin, target} = context;
+	if (context.isReroll || !ATTACK_TYPES.includes(context.type) || !origin?.self || !target?.token) {
+		return null;
+	}
+	return relations.visibilityTo(rollTokens.attackerToken(origin.token?.actor ?? origin.actor), target.token);
 }
 
 // Before the window opens, or the roll when it is skipped.
 function prepareCoverChoice(wrapped, _Check, check, context, ...args) {
+	const visibility = context ? targetVisibility(context) : null;
+	if (visibility) {
+		context[constants.MODULE_ID] = {visibility};
+	}
 	const calculated = context ? calculatedChoice(context) : null;
 	if (calculated) {
-		context[constants.MODULE_ID] = {calculatedCover: calculated, cover: calculated};
+		context[constants.MODULE_ID] = {...context[constants.MODULE_ID], calculatedCover: calculated, cover: calculated};
 		setFullCover(context, calculated === 'full');
+		return wrapped(check, context, ...args);
+	}
+	const ownCover = context && check ? coverChecks.calculatedCover(context) : null;
+	if (ownCover) {
+		context[constants.MODULE_ID] = {calculatedCover: ownCover, cover: ownCover, isOwnCover: true};
+		setCheckBonus(check, ownCover);
 	}
 	return wrapped(check, context, ...args);
+}
+
+function visibilityLine(state) {
+	const line = document.createElement('div');
+	line.className = 'f2e-target-visibility';
+	line.textContent = relations.flatCheckLabel(state.visibility);
+	return line;
 }
 
 // The system renders the window again at each change in it, so this runs again with the cover chosen so far.
@@ -107,21 +153,30 @@ function addCoverSelect(dialog, html) {
 	const element = html instanceof HTMLElement ? html : html[0];
 	const state = dialog.context?.[constants.MODULE_ID];
 	const panel = element?.querySelector('.roll-mode-panel');
-	if (!state || !panel) {
+	if (state?.visibility) {
+		element?.querySelector('.roll-mode-panel')?.before(visibilityLine(state));
+	}
+	if (!state?.cover || !panel) {
 		return;
 	}
 	const id = `${dialog.id}-f2e-cover`;
 	const label = document.createElement('label');
 	label.htmlFor = id;
-	label.textContent = game.i18n.localize('f2e-grid-enhancements.general.cover.target');
+	label.textContent = titleOf(state);
 	const select = document.createElement('select');
 	select.id = id;
-	for (const choice of CHOICES) {
+	for (const choice of state.isOwnCover ? CHECK_CHOICES : CHOICES) {
 		const text = `${choiceLabel(choice)} ${signedBonus(choice)}`;
 		const isCalculated = choice === state.calculatedCover;
 		select.add(new Option(isCalculated ? game.i18n.format('f2e-grid-enhancements.general.cover.calculated', {cover: text}) : text, choice, false, choice === state.cover));
 	}
-	select.addEventListener('change', () => choose(dialog.context, select.value));
+	select.addEventListener('change', () => {
+		choose(dialog, select.value);
+		if (state.isOwnCover) {
+			// its modifiers and total changed
+			dialog.render();
+		}
+	});
 	const fields = document.createElement('div');
 	fields.className = 'form-fields';
 	fields.append(select);
@@ -137,6 +192,17 @@ function showCoverInMessage(message, element) {
 	if (!state || !message.isContentVisible) {
 		return;
 	}
+	const addLine = line => {
+		const result = element.querySelector('.target-dc-result');
+		if (result) {
+			result.after(line);
+		} else {
+			element.querySelector('.flavor-text')?.append(line);
+		}
+	};
+	if (state.visibility) {
+		addLine(visibilityLine(state));
+	}
 	const isChanged = state.cover !== state.calculatedCover;
 	if (!isChanged && state.cover !== 'full') {
 		return;
@@ -144,15 +210,10 @@ function showCoverInMessage(message, element) {
 	const line = document.createElement('div');
 	line.className = 'f2e-target-cover';
 	const strong = document.createElement('strong');
-	strong.textContent = `${game.i18n.localize('f2e-grid-enhancements.general.cover.target')}: `;
+	strong.textContent = `${titleOf(state)}: `;
 	const shown = choice => `${choiceLabel(choice)} ${signedBonus(choice)}`;
 	line.append(strong, isChanged ? game.i18n.format('f2e-grid-enhancements.general.cover.changed', {from: shown(state.calculatedCover), to: shown(state.cover)}) : shown(state.cover));
-	const result = element.querySelector('.target-dc-result');
-	if (result) {
-		result.after(line);
-	} else {
-		element.querySelector('.flavor-text')?.append(line);
-	}
+	addLine(line);
 }
 
 export function install() {

@@ -3,11 +3,15 @@ import * as settings from '../../foundry/setting.js';
 import * as cones from '../../region/cone.js';
 import * as auras from './auras.js';
 import * as coverChoice from './cover-choice.js';
+import * as coverEffects from './cover-effects.js';
 import * as cover from './cover.js';
 import * as regions from './regions.js';
+import * as relationWindow from './relation-window.js';
+import * as relations from './relations.js';
 import * as tokens from './tokens.js';
 
 // libWrapper targets: the classes the system configures
+const ACTOR_DOCUMENT = 'CONFIG.Actor.documentClass.prototype';
 const TOKEN_DOCUMENT = 'CONFIG.Token.documentClass.prototype';
 const TOKEN_OBJECT = 'CONFIG.Token.objectClass.prototype';
 const REGION_OBJECT = 'CONFIG.Region.objectClass.prototype';
@@ -19,6 +23,16 @@ export function install() {
 	// [ hex & square & gridless ] Cover by the rules as written, on hover and in attack rolls
 	cover.install();
 	coverChoice.install();
+	coverEffects.install();
+	// [ hex & square & gridless ] Visibility and cover set between two tokens
+	relations.install();
+	relationWindow.install();
+	patches.add(`${ACTOR_DOCUMENT}.prepareData`, (wrapped, actor, ...args) => {
+		const result = wrapped(...args);
+		cover.addToAttacks(actor);
+		relations.addToAttacks(actor);
+		return result;
+	});
 	// [ hex & square & gridless ] Token size enforcement, before core records the change as movement
 	patches.add(`${TOKEN_DOCUMENT}._preUpdate`, tokens.enforceTokenSize);
 	// [ hex & square & gridless ] Dimension enforcement

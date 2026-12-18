@@ -37,21 +37,46 @@
         - Through a wall marked `Arrow Slit` (in the wall's window): greater cover, except for an attacker beside the wall, who shoots through it without penalty
         - Through another creature: lesser cover, or standard cover when that creature is two or more sizes larger than both the attacker and the target
     - `Raycast`, a GM's ruling from the rules' examples: how much of the target barriers, or creatures, hide from the attacker, from the best place in its own space (rays from its centre and a grid of `Raycast Origins` to a side over its space, 5 by default, 1 for its centre alone, to points 8 per grid space over the target's surface)
-        - Under each provider set to `Raycast`, its levels, each a checkbox and a slider for the share hidden on one line: lesser, standard and greater for barriers, lesser and standard for creatures (defaults: lesser 25%, standard 50%, greater 75%, all checked). The cover is the highest checked level reached; raycasting never falls back to the centre line
-        - Creatures give at most standard cover, and the higher of barriers' and creatures' cover applies
-        - With barriers raycast, all of the target hidden shows `No Line of Effect`, and is full cover in rolls; none of it hidden, with no cover, shows `Clear Line of Effect`
+        - Under each provider set to `Raycast`, its levels, each a checkbox and a slider for the share hidden on one line: lesser, standard and greater (defaults: lesser 25% for barriers and 20% for creatures, standard 50%, greater 75%, all checked but greater for creatures). The cover is the highest checked level reached; raycasting never falls back to the centre line
+        - `Creature Size Rule` (on by default): only creatures two or more sizes larger than both the attacker and the target give more than lesser cover. Off, any creature, or a crowd, gives the cover of the share hidden
+        - The rules give at most standard cover for creatures; check greater under `Token Cover` to allow more
+        - With barriers raycast, all of the target hidden shows `No Line of Effect`, and is full cover in rolls
         - `Arrow Slit` is a centre line marking; with barriers raycast, draw an arrow slit as a narrow gap: a target behind it has greater cover from a far attacker, while an attacker beside it sees out through it
-        - A much larger creature in the way hides more of the target
+        - A creature directly in line hides all of a target its size or smaller, whatever its own size; one to the side hides more the larger it is
+    - `Stack Cover` (off by default): when a barrier and a creature both give the same level of cover, it is raised by one level (two lesser make standard, two standard make greater). Otherwise, and when off, the higher counts, as in the rules
     - Left to the GM, as the rules say: leaning around a corner, and a much larger creature getting no cover from a narrow obstacle
     - Shown above a token while hovering it with one of your tokens controlled
-    - Added to strikes and spell attacks against the target as the system's `Cover` effect, for that roll only; `Take Cover` is still applied by hand
+    - Added to strikes and spell attacks against the target as the system's `Cover` effect, for that roll only
+    - `Take Cover` (action and effect in the module's `Take Cover` compendium): while a target has the effect, its calculated cover is raised for each attacker, standard to greater and anything less to standard
+        - The effect also gives standard cover's +2 to AC, to Reflex saves against area effects and to Stealth, or while prone only +4 to AC against ranged attacks (prone with nothing in the way is no cover otherwise)
+        - It does nothing while `Automatic Cover` is off; use the system's `Take Cover` then
+        - `game.pf2e.actions.get('take-cover').use()` gives this effect while `Automatic Cover` is on, and the system's `Cover` effect while it is off
+        - It is removed by hand when Take Cover ends (moving, attacking, falling unconscious)
+        - The system's own `Take Cover` item is unchanged: its `Cover` effect is a fixed level against everyone
+    - Standard and greater cover are added to checks they help (lesser cover helps AC alone), with a `Cover` choice in the roll's window
+        - Reflex saves against areas (SF2e's area and automatic fire too): from the point of origin of the area placed for the spell or action (the last one, or the last one the token is in), or from the creature for an emanation, and for a cone or line not placed. A burst not placed gives none. The system places areas at no height, so a burst is taken to be level with the creature saving
+        - Stealth checks to Hide and Sneak, where the creature stands when rolling: one roll is against every observer, so it has the least cover from any of them. They are the tokens targeted, else the opponents in the scene the player can see (all not hidden, for a GM), without those that have no line of effect
+    - The cover one creature has from another, calculated or set, is kept as a token mark in an effect on the observer (`target:mark:f2e-cover-lesser`, `-standard`, `-greater`, or `-full` for no line of effect). Attacks, Hide and Sneak, areas starting from a creature, hovering and predicates all read it
+        - Calculated cover is updated by the active GM's client, for the scene it views, just after a token, wall or region changes. Without a GM viewing the scene it stays as it was
+        - No effect for no cover, nor for tokens hidden by the GM or dead
+        - One for a token behind something that blocks sight is unidentified, so a player's sheet does not name it. Darkness and the range of senses are not considered
+        - Cover from an area's own point of origin has no observer to keep it, so it is calculated for the save
     - The roll's window has a `Target Cover` choice, set to the cover calculated: None +0, Lesser +1, Standard +2, Greater +4 or Full +∞. It replaces the calculated cover for that roll; a `Take Cover` effect on the target still counts
         - Full cover is a miss whatever is rolled, also when the window is skipped
         - The chat message shows the cover when it was changed from the calculated one, and whenever it is full
+- Visibility and cover between two tokens, set by the GM
+    - The spy button of a token's HUD opens a window with every other creature in the scene, both ways: how each sees the token (`Observed`, `Concealed`, `Hidden`, `Undetected`) and the token's cover from it (`Calculated`, or a fixed level), and the same from the token's side. The `All` row sets every one
+    - Kept as the system's token marks, in an effect on the observer for visibility and another for cover, for each token, so predicates can use them (`target:mark:f2e-hidden`, `target:mark:f2e-cover-greater`). Removed when the token is deleted
+    - In attacks and their damage the target has the condition for that roll, and is off-guard to an attacker hidden or undetected to it. The roll's window and message name the flat check, which is rolled by hand
+    - An observer's sight does not show a token hidden to it, though hearing and other senses do; nothing shows it an undetected one. A player sees what any of their tokens with vision does
+    - A cover level set replaces the calculated one in attacks, Hide and Sneak; `Take Cover` still raises it. It does not count for areas measured from a point, nor while `Automatic Cover` is off
+    - The effects of an undetected token are unidentified, so a player only sees that there are some
+    - Hide, Sneak, Seek and attacking do not change it: the GM does
 - Compendiums
     - Custom feat and effect for manual toggle if target is off guard
+    - `Take Cover` action and effect that raise the calculated cover
 - Settings
-    - (GM) Automatic cover; barrier and token cover by none, centre line or raycast, with the share hidden for each level
+    - (GM) Automatic cover; barrier and token cover by none, centre line or raycast, with the share hidden for each level; whether the two stack
     - (GM) Default reach exception toggle
     - (GM) Disable auras on defeated creatures
 - Tokens

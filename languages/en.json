@@ -110,6 +110,19 @@
 				"light-grid-distance": "Light by Grid Distance",
 				"light-grid-distance-hint": "Measure the light's radius by the grid's distance rule, elevation included, and light (or darken) by grid spaces: a space is lit when its centre is in range, cut by walls, and is as bright as its centre. Snaps to grid intersections, or to centres for a dim radius of a half grid distance (such as 7.5 ft).\nIts attenuation and animation are ignored, on gridless scenes too, where the radius stays a circle."
 			},
+			"relation": {
+				"title": "Visibility and Cover",
+				"all": "All",
+				"no-others": "There are no other creatures in this scene.",
+				"toOther-visibility": "Sees {token} as",
+				"toOther-cover": "{token}'s cover from it",
+				"fromOther-visibility": "{token} sees it as",
+				"fromOther-cover": "Its cover from {token}",
+				"visibility-unset": "Observed",
+				"cover-unset": "Calculated",
+				"no-cover": "No Cover",
+				"flat-check": "Target is {condition}: DC {dc} flat check"
+			},
 			"cover": {
 				"title": "Cover",
 				"lesser": "Lesser Cover",
@@ -256,7 +269,7 @@
 						"title": "Cover",
 						"automatic": {
 							"name": "Automatic Cover",
-							"hint": "Work out the cover a target has from the attacker, as Barrier Cover and Token Cover below give it. Shown when hovering a token while one of yours is controlled, and added to strikes and spell attacks against it."
+							"hint": "Work out the cover a target has from the attacker, as Barrier Cover and Token Cover below give it. Shown when hovering a token while one of yours is controlled, and added to strikes and spell attacks against it. Standard and greater cover are also added to Reflex saves against areas, measured from the area's origin, and to Stealth checks to Hide and Sneak, as the least cover from any opponent."
 						},
 						"provider": {
 							"none": "None",
@@ -308,6 +321,22 @@
 						"token-standard-hidden": {
 							"name": "Standard Cover Share Hidden",
 							"hint": ""
+						},
+						"token-greater": {
+							"name": "Greater Cover",
+							"hint": ""
+						},
+						"token-greater-hidden": {
+							"name": "Greater Cover Share Hidden",
+							"hint": ""
+						},
+						"token-size-rule": {
+							"name": "Creature Size Rule",
+							"hint": "Only creatures two or more sizes larger than both the attacker and the target give more than lesser cover, as in the rules. Off, any creature gives the cover of the share it hides; one directly in line hides all of a target its size or smaller."
+						},
+						"combine-step": {
+							"name": "Stack Cover",
+							"hint": "Raise cover by one level when a barrier and a creature both give the same level."
 						},
 						"raycast-origins": {
 							"name": "Raycast Origins",

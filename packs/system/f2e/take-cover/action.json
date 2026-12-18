@@ -1,0 +1,27 @@
+{
+	"_id": "Tc3hW8pYs5JgBz6A",
+	"_key": "!items!Tc3hW8pYs5JgBz6A",
+	"name": "Take Cover",
+	"type": "action",
+	"img": "systems/<system>/icons/actions/OneAction.webp",
+	"system": {
+		"_migration": {
+			"version": 0.959
+		},
+		"description": {
+			"value": "<p>@Localize[PF2E.Actions.TakeCover.Description]</p>"
+		},
+		"actionType": {
+			"value": "action"
+		},
+		"actions": {
+			"value": 1
+		},
+		"category": "interaction",
+		"rules": [],
+		"selfEffect": {
+			"name": "Effect: Take Cover",
+			"uuid": "Compendium.f2e-grid-enhancements.take-cover-<system>.Item.Tc7nQ2vLx9KdRm4E"
+		}
+	}
+}

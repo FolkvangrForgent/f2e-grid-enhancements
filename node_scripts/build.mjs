@@ -20,7 +20,9 @@ const replaceSystemPlaceholders = system => entry => {
 fs.rmSync('build', {recursive: true, force: true});
 
 for (const system of ['pf2e', 'sf2e']) {
-	await compilePack('packs/system/f2e/off-guard-toggle', `build/packs/system/f2e/off-guard-toggle-${system}`, {transformEntry: replaceSystemPlaceholders(system)});
+	for (const pack of ['off-guard-toggle', 'take-cover']) {
+		await compilePack(`packs/system/f2e/${pack}`, `build/packs/system/f2e/${pack}-${system}`, {transformEntry: replaceSystemPlaceholders(system)});
+	}
 }
 
 try {
