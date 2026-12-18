@@ -10,14 +10,17 @@ const gitOutput = (...args) => {
 	}
 };
 
-const replaceSystemPlaceholder = system => entry => {
-	Object.assign(entry, JSON.parse(JSON.stringify(entry).replaceAll('<system>', system)));
+// each system's name for its compendium of conditions
+const CONDITIONS_PACK = {pf2e: 'conditionitems', sf2e: 'conditions'};
+
+const replaceSystemPlaceholders = system => entry => {
+	Object.assign(entry, JSON.parse(JSON.stringify(entry).replaceAll('<system>', system).replaceAll('<conditions>', CONDITIONS_PACK[system])));
 };
 
 fs.rmSync('build', {recursive: true, force: true});
 
 for (const system of ['pf2e', 'sf2e']) {
-	await compilePack('packs/system/f2e/off-guard-toggle', `build/packs/system/f2e/off-guard-toggle-${system}`, {transformEntry: replaceSystemPlaceholder(system)});
+	await compilePack('packs/system/f2e/off-guard-toggle', `build/packs/system/f2e/off-guard-toggle-${system}`, {transformEntry: replaceSystemPlaceholders(system)});
 }
 
 try {
