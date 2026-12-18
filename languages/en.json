@@ -14,7 +14,7 @@
 			},
 			"scene": {
 				"absolute-elevation": "Absolute Elevation",
-				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level.",
+				"absolute-elevation-hint": "Show and enter absolute elevation instead of elevation relative to the viewed level. In a HUD, -10 is an elevation of -10 and +10 of 10, not a change from the current one.",
 				"vision-grid-distance": "Vision by Grid Distance",
 				"vision-grid-distance-hint": "Measure vision ranges by the grid's distance rule, elevation included, and see by grid spaces: a space is seen when its centre is in range, cut by walls.\nNeeds 3D Enhanced Perception Mode. No effect on gridless scenes."
 			},

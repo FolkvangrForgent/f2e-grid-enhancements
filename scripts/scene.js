@@ -151,11 +151,23 @@ function patchDisplayAndInputMethods() {
 	for (const method of DISPLAY_AND_INPUT_METHODS) {
 		patches.add(method, (wrapped, self, ...args) => withLevelBaseAtZero(() => wrapped(...args)));
 	}
+	patches.add('foundry.applications.hud.BasePlaceableHUD.prototype._parseAttributeInput', parseElevationAsEntered);
+}
+
+const isAbsoluteElevation = () => !!canvas.scene?.getFlag(constants.MODULE_ID, 'absolute-elevation');
+
+// A sign in a HUD's elevation is the elevation's own (-10 is 10 below 0), where core adds it to the current one. Core reads
+// what follows an = as it is. Token bars keep core's + and -.
+function parseElevationAsEntered(wrapped, _hud, name, current, input) {
+	if (name !== 'elevation' || !isAbsoluteElevation() || input.startsWith('=')) {
+		return wrapped(name, current, input);
+	}
+	return wrapped(name, current, `=${input}`);
 }
 
 function withLevelBaseAtZero(runWrapped) {
 	const elevation = canvas?.level?.elevation;
-	if (!elevation || elevation.base === 0 || !canvas.scene?.getFlag(constants.MODULE_ID, 'absolute-elevation')) {
+	if (!elevation || elevation.base === 0 || !isAbsoluteElevation()) {
 		return runWrapped();
 	}
 	const relativeBase = elevation.base;

@@ -99,7 +99,7 @@ Fog of war has no height: seen from above, the top of an overhead surface (a ram
     - (GM) Cone template snapping angle for each grid type (blank keeps the system's snapping, 0 disables it)
     - (GM) Token shape for each grid type, for a token whose prototype token has no shape set (core's: an ellipse on hex grids, a rectangle otherwise)
 - Scenes (options on the Levels tab of Scene Config)
-    - `Absolute Elevations`: elevations show and are entered as stored (token and placeable HUDs, tooltips, ruler labels), instead of relative to the viewed level's bottom
+    - `Absolute Elevations`: elevations show and are entered as stored (token and placeable HUDs, tooltips, ruler labels), instead of relative to the viewed level's bottom. In a HUD, `-10` is an elevation of -10 and `+10` of 10, not a change from the current one
 - Scenes (option on the Visibility tab of Scene Config)
     - `Vision by Grid Distance` (in `3D` Enhanced Perception Mode): vision and detection ranges are measured by the grid's distance rule, elevation included (a stack of octagons for alternating diagonals, a cube for equidistant ones), and a space is seen when its centre is in sight and within range, measured to the floor there, cut by walls so nothing shows past them. No effect on gridless scenes, where the range settings' shapes apply
 - Lights (option in the basic section of ambient light and token light config, under the radius)
