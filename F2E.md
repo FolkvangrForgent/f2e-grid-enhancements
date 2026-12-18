@@ -104,6 +104,15 @@
     - Reach enforcement support
         - Support via extending system implementation
 
+## Other Modules
+
+- [PF2e Visioner](https://github.com/roi007leaf/pf2e-visioner) works out visibility with checks of its own against walls. While it is active, this module corrects them with its raycast, so barriers, wall heights and levels count:
+    - Sound: a creature is not heard through barriers that block sound (Visioner's own blocks, such as walls and Silence, stay)
+    - Line of sight: decided by the raycast from the observer's centre to the target's visibility test points, except while the observer peeks or sees only within an angle
+    - Lighting: a light's shape keeps its shadows and the lit areas beyond them when another module overlaps it with a token's, so a token in a barrier's shadow is not lit
+    - Cover, while `Automatic Cover` is on: its cover between two tokens is this module's (set or calculated), and its cover from a point (templates, remembered positions) is calculated by this module from there. No line of effect is greater cover to it. Its rule elements, Cover regions and peeking still apply over it; its own settings for walls and creatures, ledges, tiles, Sniping Duo and the aim-aiding rune do not
+        - Keep its `Enable Auto-Cover` on: off, its Hide and Sneak use only cover set by hand. Both modules then add the bonus to attack rolls; the system keeps the higher circumstance bonus, so the same level counts once, but lowering the level in this module's `Target Cover` choice does not lower Visioner's
+
 ## Not implemented
 
 ### Difficult Terrain

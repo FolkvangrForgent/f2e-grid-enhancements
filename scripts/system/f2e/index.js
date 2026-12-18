@@ -9,6 +9,7 @@ import * as regions from './regions.js';
 import * as relationWindow from './relation-window.js';
 import * as relations from './relations.js';
 import * as tokens from './tokens.js';
+import * as visioner from './visioner.js';
 
 // libWrapper targets: the classes the system configures
 const ACTOR_DOCUMENT = 'CONFIG.Actor.documentClass.prototype';
@@ -27,6 +28,8 @@ export function install() {
 	// [ hex & square & gridless ] Visibility and cover set between two tokens
 	relations.install();
 	relationWindow.install();
+	// PF2e Visioner's own visibility and cover checks, corrected by the raycast
+	visioner.install();
 	patches.add(`${ACTOR_DOCUMENT}.prepareData`, (wrapped, actor, ...args) => {
 		const result = wrapped(...args);
 		cover.addToAttacks(actor);

@@ -161,6 +161,28 @@ class RaycastPolygon extends ClockwiseSweepPolygon {
 		return constrained;
 	}
 
+	// core intersects the main outline alone: other modules overlapping a light's shape with a token's (PF2e Visioner's lighting)
+	// would light a token in a shadow and leave one beyond it dark
+	intersectClipper(clipperPoints, options = {}) {
+		if (!this.holes && !this.islands) {
+			return super.intersectClipper(clipperPoints, options);
+		}
+		const {clipType = ClipperLib.ClipType.ctIntersection, scalingFactor = 1} = options;
+		const toClipperPoints = flatPath => {
+			const points = [];
+			for (let index = 0; index < flatPath.length; index += 2) {
+				points.push({X: flatPath[index] * scalingFactor, Y: flatPath[index + 1] * scalingFactor});
+			}
+			return points;
+		};
+		const clipper = new ClipperLib.Clipper();
+		clipper.AddPaths(polygonHoles.shapePaths(this).map(toClipperPoints), ClipperLib.PolyType.ptSubject, true);
+		clipper.AddPath(clipperPoints, ClipperLib.PolyType.ptClip, true);
+		const solution = new ClipperLib.Paths();
+		clipper.Execute(clipType, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+		return solution;
+	}
+
 	contains(x, y) {
 		if (!this.holes && !this.islands) {
 			return super.contains(x, y);
