@@ -97,6 +97,7 @@ Fog of war has no height: seen from above, the top of an overhead surface (a ram
     - (GM) New scene default level bottom elevation
     - (GM) Cone template internal angle for each grid type, for the template tools and the cones the system places (blank keeps the system's angle)
     - (GM) Cone template snapping angle for each grid type (blank keeps the system's snapping, 0 disables it)
+    - (GM) Token shape for each grid type, for a token whose prototype token has no shape set (core's: an ellipse on hex grids, a rectangle otherwise)
 - Scenes (options on the Levels tab of Scene Config)
     - `Absolute Elevations`: elevations show and are entered as stored (token and placeable HUDs, tooltips, ruler labels), instead of relative to the viewed level's bottom
 - Scenes (option on the Visibility tab of Scene Config)

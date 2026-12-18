@@ -231,6 +231,9 @@
 					},
 					"cone-snapping-angle": {
 						"name": "Cone Template Snapping Angle"
+					},
+					"token-shape": {
+						"name": "Default Token Shape"
 					}
 				},
 				"square": {
@@ -240,6 +243,9 @@
 					},
 					"cone-snapping-angle": {
 						"name": "Cone Template Snapping Angle"
+					},
+					"token-shape": {
+						"name": "Default Token Shape"
 					}
 				},
 				"gridless": {
@@ -249,6 +255,9 @@
 					},
 					"cone-snapping-angle": {
 						"name": "Cone Template Snapping Angle"
+					},
+					"token-shape": {
+						"name": "Default Token Shape"
 					}
 				}
 			},
